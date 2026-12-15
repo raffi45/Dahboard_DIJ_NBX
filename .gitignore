@@ -1,0 +1,6 @@
+# Data internal PLN - JANGAN di-commit ke repo publik
+*.xlsx
+*.xls
+dashboard/data/data.js
+__pycache__/
+*.pyc

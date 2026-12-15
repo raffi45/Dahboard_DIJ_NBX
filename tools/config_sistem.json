@@ -1,0 +1,33 @@
+{
+  "_petunjuk": "Pemetaan aset ke sistem kelistrikan. Urutan aturan: (1) nama PENYULANG yang tercantum di 'penyulang' -> sistem tsb; (2) kode OWNER_ASET (ULP) yang tercantum di 'owner_aset' -> sistem tsb; (3) selain itu masuk 'Belum terpetakan'. Untuk sistem Topo, Deiyai/Enarotali, Sugapa/Intan Jaya: isi nama penyulang dan/atau kode ULP-nya setelah datanya ditambahkan ke DATA INDUK JARINGAN.xlsx, lalu jalankan ulang build_data.py.",
+  "sistem": [
+    {
+      "id": "nabire",
+      "nama": "Sistem Nabire Kota",
+      "singkat": "Nabire Kota",
+      "owner_aset": ["ULP.42710"],
+      "penyulang": []
+    },
+    {
+      "id": "topo",
+      "nama": "Sistem Topo",
+      "singkat": "Topo",
+      "owner_aset": [],
+      "penyulang": []
+    },
+    {
+      "id": "deiyai",
+      "nama": "Sistem Deiyai / Enarotali",
+      "singkat": "Deiyai / Enarotali",
+      "owner_aset": [],
+      "penyulang": []
+    },
+    {
+      "id": "sugapa",
+      "nama": "Sistem Sugapa / Intan Jaya",
+      "singkat": "Sugapa / Intan Jaya",
+      "owner_aset": [],
+      "penyulang": []
+    }
+  ]
+}

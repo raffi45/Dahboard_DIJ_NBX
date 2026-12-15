@@ -1,0 +1,15 @@
+{
+  "_petunjuk": "Beberapa kolom di DATA INDUK JARINGAN berisi KODE domain Maximo/SSOT (angka), bukan nilai asli. Isi arti tiap kode dari referensi domain Maximo unit (jangan ditebak). Kode yang bernilai null ditampilkan di dashboard sebagai 'Kode N'. Khusus KAPASITAS_TRAFO: isi angka kVA saja (mis. \"100\"), agar total kVA terhitung otomatis.",
+  "KAPASITAS_TRAFO": {"6": null, "7": null, "8": null, "9": null, "10": null, "11": null, "12": null, "13": null, "14": null, "16": null, "17": null, "18": null},
+  "UKURAN_PENGHANTAR_TM": {"3": null, "6": null, "7": null},
+  "JENIS_JTM": {"3": null, "4": null, "9": null, "10": null},
+  "JENIS_MVCABLE": {},
+  "JENIS_TIANG": {"2": null, "3": null},
+  "TYPE_GARDU_DISTRIBUSI": {"1": null, "2": null, "3": null},
+  "MERK_TRAFO": {},
+  "FASA": {},
+  "STATUS": {},
+  "SWITCH_MODE": {},
+  "MODE_OPR": {},
+  "JENIS_PEMASANGAN": {}
+}
