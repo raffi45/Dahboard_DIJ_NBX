@@ -1,18 +1,18 @@
 # Dashboard Data Induk Jaringan — PLN UP3 Nabire
 
-Dashboard web statis: **HTML + Leaflet (peta) + Chart.js (grafik)**. Data dikonversi dari Excel oleh skrip Python.
+Dashboard web statis: **HTML + Leaflet (peta) + Chart.js (grafik)**. Data dikonversi dari ekspor GIS (`datagis2.xls`) oleh skrip Python.
 Tidak perlu server, database, atau proses build JavaScript, sehingga bisa di-hosting gratis.
 
 ## Struktur folder
 
 ```
 DASHBOARD DIJ/
-├─ DATA INDUK JARINGAN.xlsx     ← sumber data (JANGAN ikut diunggah)
+├─ datagis2.xls                 ← sumber data utama (JANGAN ikut diunggah)
 ├─ update_data.bat              ← klik 2x untuk memperbarui data dashboard
+├─ analisis_sistem_isolated.py  ← analisis klaster spasial → rekap_sistem_isolated.xlsx (referensi pemetaan sistem)
 ├─ tools/
-│  ├─ build_data.py             ← konversi Excel → dashboard/data/data.js
-│  ├─ config_sistem.json        ← pemetaan penyulang/ULP → sistem
-│  └─ domain_maximo.json        ← arti kode domain Maximo (kapasitas trafo, ukuran penghantar, dll.)
+│  ├─ build_data.py             ← konversi datagis2.xls → dashboard/data/data.js
+│  └─ config_sistem.json        ← sistem: penyulang, pembangkit, warna; penanda lisdes; alias salah ketik
 └─ dashboard/                   ← FOLDER INI SAJA yang di-deploy
    ├─ index.html
    ├─ assets/app.js, style.css
@@ -21,28 +21,26 @@ DASHBOARD DIJ/
 
 ## Halaman
 
-`#/all` Keseluruhan · `#/nabire` Nabire Kota · `#/topo` Topo · `#/deiyai` Deiyai/Enarotali · `#/sugapa` Sugapa/Intan Jaya
+| Rute | Isi |
+|---|---|
+| `#/all` Keseluruhan | KPI UP3, kartu 4 sistem + lisdes, komposisi aset per sistem, peta (warna = sistem) |
+| `#/nabire` `#/topo` `#/enarotali` `#/sugapa` | Sistem isolated: KPI, peta (warna = penyulang), grafik, ringkasan penyulang |
+| `#/lisdes` | 5 lokasi Listrik Desa: kapasitas, tahun operasi, jarak ke jaringan JTM terdekat |
 
-Setiap halaman berisi:
-- KPI aset
-- peta: titik aset, garis JTM berwarna per penyulang, kabel TM/TR, STLTM
-- grafik
-- ringkasan per penyulang
-- tabel aset per jenis (cari, urutkan, unduh CSV, klik baris → lokasi di peta)
-- daftar temuan kualitas data
+Setiap halaman juga memuat tabel aset (cari, urutkan, unduh CSV, klik baris untuk melihat lokasi di peta) dan daftar temuan kualitas data.
 
 ## Memperbarui data
 
-1. Ganti/perbarui `DATA INDUK JARINGAN.xlsx` (nama sheet dan kolom tetap sama).
-2. Klik dua kali `update_data.bat`, atau jalankan `python tools/build_data.py`.
+1. Ganti `datagis2.xls` dengan ekspor terbaru (nama sheet dan kolom tetap sama).
+2. Klik dua kali `update_data.bat`, atau jalankan `python tools/build_data.py` (butuh `pip install xlrd`).
 3. Buka `dashboard/index.html` untuk memeriksa hasilnya, lalu unggah ulang folder `dashboard/`.
 
-**Menambah sistem Topo / Deiyai / Sugapa:** tambahkan data asetnya ke Excel, lalu isi nama penyulang
-dan/atau kode `OWNER_ASET` (ULP) sistem tersebut di `tools/config_sistem.json`, kemudian jalankan ulang langkah 2.
-
-**Kapasitas trafo (kVA):** kolom `KAPASITAS_TRAFO` berisi kode domain Maximo (6, 7, 8, …).
-Isi arti setiap kode di `tools/domain_maximo.json` (contoh `"8": "100"`). Setelah itu total kVA dan grafik
-kapasitas akan tampil dalam kVA. Kolom berkode lainnya juga bisa diisi di file yang sama.
+Catatan:
+- **Penyulang baru**: tambahkan nama penyulang ke sistemnya di `tools/config_sistem.json`. Penyulang yang belum terdaftar
+  otomatis dipetakan ke sistem pembangkit sumbernya (sheet `MVCELL_GI_KIT`).
+- **Jalur JTM**: `datagis2.xls` tidak menyimpan vertex garis, sehingga jalur disusun dari tiang (`KODE_HANTARAN` + `SOURCESTARTMEASURE`).
+  Kabel TM/TR dan STLTM tidak punya koordinat, jadi hanya tampil di tabel.
+- **Lisdes**: trafo yang `DESCRIPTION`-nya memuat `DUMMY LISDES` ditampilkan di halaman Lisdes, tidak ikut total trafo sistem.
 
 ## Deploy gratis
 

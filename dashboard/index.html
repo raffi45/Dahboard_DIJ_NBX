@@ -25,7 +25,6 @@
         <span>Data Induk Jaringan</span>
       </div>
     </div>
-    <div class="sidelabel">Dashboard sistem</div>
     <nav class="nav" id="nav" aria-label="Halaman sistem"></nav>
     <div class="sidefoot">
       <button class="themebtn" id="themeBtn" type="button" aria-label="Ganti tema">
@@ -40,7 +39,7 @@
 
   <!-- ============ MAIN ============ -->
   <div class="main">
-    <section class="hero">
+    <section class="hero" id="hero">
       <svg class="hero-art" viewBox="0 0 900 220" preserveAspectRatio="xMaxYMid slice" aria-hidden="true">
         <defs>
           <linearGradient id="wire" x1="0" x2="1"><stop offset="0" stop-color="#facc15" stop-opacity="0"/><stop offset=".5" stop-color="#facc15" stop-opacity=".9"/><stop offset="1" stop-color="#22d3ee" stop-opacity=".8"/></linearGradient>
@@ -57,8 +56,9 @@
           <div class="eyebrow" id="pageEyebrow">Dashboard</div>
           <h1 id="pageTitle">—</h1>
           <p id="pageSub"></p>
+          <div class="chips" id="heroChips"></div>
         </div>
-        <label class="pick">
+        <label class="pick" id="pickWrap">
           <span>Penyulang</span>
           <select id="fFeeder"></select>
         </label>
@@ -71,17 +71,29 @@
       <div id="content">
         <section class="kpis" id="kpis"></section>
 
-        <section class="sysgrid" id="sysCard" hidden></section>
+        <!-- Ringkasan per sistem (halaman Keseluruhan) -->
+        <section class="sysgrid" id="sysCard" data-page="all"></section>
 
-        <section class="card mapcard">
+        <section class="card reveal" id="compareCard" data-page="all">
           <div class="sechead">
-            <div class="sectitle"><span class="sicon">🗺️</span><div><h3>Peta lokasi aset</h3><p>Garis JTM berwarna per penyulang · klik aset untuk detail</p></div></div>
+            <div class="sectitle"><span class="sicon">📊</span><div><h3>Komposisi aset per sistem</h3><p>porsi tiap sistem terhadap total UP3 · arahkan kursor ke segmen untuk angka</p></div></div>
+            <div class="syslegend" id="sysLegend"></div>
+          </div>
+          <div id="compare" class="compare"></div>
+        </section>
+
+        <!-- Kartu lisdes (halaman Lisdes) -->
+        <section class="lisgrid" id="lisGrid" data-page="lisdes"></section>
+
+        <section class="card mapcard reveal">
+          <div class="sechead">
+            <div class="sectitle"><span class="sicon">🗺️</span><div><h3>Peta jaringan</h3><p id="mapSub">klik aset untuk detail</p></div></div>
           </div>
           <div class="mapwrap">
             <div id="map"></div>
             <div class="search">
               <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
-              <input id="q" type="search" placeholder="Cari gardu, LBS, CO, tiang…" autocomplete="off">
+              <input id="q" type="search" placeholder="Cari gardu, LBS, CO, tiang, lisdes…" autocomplete="off">
               <ul id="qres" class="qres" hidden></ul>
             </div>
             <aside class="mappanel" id="mappanel">
@@ -89,29 +101,29 @@
               <div class="panelbody">
                 <h4>Lapisan</h4>
                 <div id="layers"></div>
-                <h4>Penyulang JTM <span>klik = fokus · Alt+klik = sembunyikan</span></h4>
+                <h4 id="legendTitle">Penyulang</h4>
                 <div id="legend" class="legend"></div>
               </div>
             </aside>
           </div>
         </section>
 
-        <section class="grid2">
-          <div class="card"><div class="sectitle"><span class="sicon">📏</span><div><h3>Panjang JTM per penyulang</h3><p>kms, dari atribut PANJANG_HANTARAN</p></div></div><div class="chartbox"><canvas id="cJtm"></canvas></div></div>
-          <div class="card"><div class="sectitle"><span class="sicon">🏠</span><div><h3>Gardu distribusi per penyulang</h3><p>jumlah unit</p></div></div><div class="chartbox"><canvas id="cGardu"></canvas></div></div>
-          <div class="card"><div class="sectitle"><span class="sicon">📅</span><div><h3>Gardu menurut tahun buat</h3><p id="thNote">unit per tahun (TH_BUAT)</p></div></div><div class="chartbox"><canvas id="cTahun"></canvas></div></div>
-          <div class="card"><div class="sectitle"><span class="sicon">🔌</span><div><h3>Trafo menurut kapasitas</h3><p id="kvaNote"></p></div></div><div class="chartbox"><canvas id="cKva"></canvas></div></div>
+        <section class="grid2" data-page="grid">
+          <div class="card reveal"><div class="sectitle"><span class="sicon">📏</span><div><h3>Panjang JTM per penyulang</h3><p id="jtmNote">kms, dari atribut PANJANG_HANTARAN</p></div></div><div class="chartbox" id="boxJtm"><canvas id="cJtm"></canvas></div></div>
+          <div class="card reveal"><div class="sectitle"><span class="sicon">⚡</span><div><h3>Kapasitas trafo per penyulang</h3><p>kVA terpasang (tanpa lisdes)</p></div></div><div class="chartbox" id="boxKvaF"><canvas id="cKvaF"></canvas></div></div>
+          <div class="card reveal"><div class="sectitle"><span class="sicon">📅</span><div><h3>Gardu menurut tahun buat</h3><p id="thNote">unit per tahun (TH_BUAT)</p></div></div><div class="chartbox"><canvas id="cTahun"></canvas></div></div>
+          <div class="card reveal"><div class="sectitle"><span class="sicon">🔌</span><div><h3>Trafo menurut kapasitas</h3><p>jumlah unit per ukuran kVA</p></div></div><div class="chartbox"><canvas id="cKva"></canvas></div></div>
         </section>
 
-        <section class="card">
+        <section class="card reveal" data-page="grid">
           <div class="sechead">
-            <div class="sectitle"><span class="sicon">⚡</span><div><h3>Ringkasan per penyulang</h3><p>klik baris untuk memfokuskan dashboard ke penyulang tsb.</p></div></div>
+            <div class="sectitle"><span class="sicon">🧭</span><div><h3>Ringkasan per penyulang</h3><p>klik baris untuk memfokuskan dashboard ke penyulang tsb.</p></div></div>
             <button class="btn" data-export="feeder"><svg viewBox="0 0 24 24"><path d="M12 3v12m0 0-4-4m4 4 4-4M4 19h16"/></svg>CSV</button>
           </div>
           <div class="tablewrap"><table id="tFeeder"></table></div>
         </section>
 
-        <section class="card">
+        <section class="card reveal">
           <div class="sechead">
             <div class="sectitle"><span class="sicon">🗂️</span><div><h3>Data aset</h3><p>cari, urutkan kolom, klik baris untuk melihat lokasi di peta</p></div></div>
             <div class="tools">
@@ -124,7 +136,7 @@
           <div class="pager" id="pager"></div>
         </section>
 
-        <section class="card">
+        <section class="card reveal" id="qaCard">
           <div class="sechead">
             <div class="sectitle"><span class="sicon">🩺</span><div><h3>Kualitas data</h3><p>temuan otomatis untuk ditindaklanjuti di Maximo/SSOT</p></div></div>
             <button class="btn" data-export="qa"><svg viewBox="0 0 24 24"><path d="M12 3v12m0 0-4-4m4 4 4-4M4 19h16"/></svg>CSV</button>

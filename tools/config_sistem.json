@@ -1,33 +1,54 @@
 {
-  "_petunjuk": "Pemetaan aset ke sistem kelistrikan. Urutan aturan: (1) nama PENYULANG yang tercantum di 'penyulang' -> sistem tsb; (2) kode OWNER_ASET (ULP) yang tercantum di 'owner_aset' -> sistem tsb; (3) selain itu masuk 'Belum terpetakan'. Untuk sistem Topo, Deiyai/Enarotali, Sugapa/Intan Jaya: isi nama penyulang dan/atau kode ULP-nya setelah datanya ditambahkan ke DATA INDUK JARINGAN.xlsx, lalu jalankan ulang build_data.py.",
+  "_petunjuk": "Pemetaan aset datagis2.xls ke sistem kelistrikan. Urutan aturan: (1) nama PENYULANG di daftar 'penyulang' -> sistem tsb; (2) penyulang yang tidak terdaftar -> sistem pembangkit sumbernya (dibaca dari sheet MVCELL_GI_KIT); (3) selain itu 'Belum terpetakan'. Pembangkit (sheet GARDU_INDUK) dipetakan lewat nama di 'pembangkit'. Trafo yang DESCRIPTION-nya memuat 'penanda' lisdes dijadikan Listrik Desa. Setelah mengubah file ini jalankan: python tools/build_data.py",
+  "sumber": "datagis2.xls",
+  "alias_penyulang": {
+    "FEERDER MERBAU": "FEEDER MERBAU"
+  },
   "sistem": [
     {
       "id": "nabire",
-      "nama": "Sistem Nabire Kota",
-      "singkat": "Nabire Kota",
-      "owner_aset": ["ULP.42710"],
-      "penyulang": []
+      "nama": "Sistem Nabire",
+      "singkat": "Nabire",
+      "wilayah": "Kab. Nabire",
+      "warna": "#257de0",
+      "pembangkit": ["PLTD KOTA", "PLTD KALIBOBO", "PLTMG 1 KALIBOBO", "PLTMG 2 KALIBOBO"],
+      "penyulang": ["FEEDER AGATIS", "FEEDER AKASIA", "FEEDER CENDANA", "FEEDER DAMAR", "FEEDER EXPRESS I NABIRE",
+                    "FEEDER EXPRESS II NABIRE", "FEEDER EXPRESS IV NABIRE", "FEEDER GAHARU", "FEEDER INTERKONEKSI III NABIRE",
+                    "FEEDER JATI", "FEEDER MASOHI", "FEEDER MERBAU", "FEEDER PINUS"]
     },
     {
       "id": "topo",
       "nama": "Sistem Topo",
       "singkat": "Topo",
-      "owner_aset": [],
-      "penyulang": []
+      "wilayah": "Kab. Nabire",
+      "warna": "#00a383",
+      "pembangkit": ["PLTD TOPO"],
+      "penyulang": ["FEEDER KENANGA"]
     },
     {
-      "id": "deiyai",
-      "nama": "Sistem Deiyai / Enarotali",
-      "singkat": "Deiyai / Enarotali",
-      "owner_aset": [],
-      "penyulang": []
+      "id": "enarotali",
+      "nama": "Sistem Enarotali",
+      "singkat": "Enarotali",
+      "wilayah": "Kab. Deiyai · Dogiyai · Paniai",
+      "warna": "#f47230",
+      "pembangkit": ["PLTD ENAROTALI", "PLTD DEIYAI", "PLTD DOGIYAI"],
+      "penyulang": ["FEEDER CEMARA", "FEEDER FLAMBOYAN", "FEEDER MAHONI"]
     },
     {
       "id": "sugapa",
-      "nama": "Sistem Sugapa / Intan Jaya",
-      "singkat": "Sugapa / Intan Jaya",
-      "owner_aset": [],
-      "penyulang": []
+      "nama": "Sistem Sugapa",
+      "singkat": "Sugapa",
+      "wilayah": "Kab. Intan Jaya",
+      "warna": "#6a4ce2",
+      "pembangkit": ["PLTD SUGAPA"],
+      "penyulang": ["FEEDER SUGAPA"]
     }
-  ]
+  ],
+  "lisdes": {
+    "id": "lisdes",
+    "nama": "Listrik Desa (Lisdes)",
+    "singkat": "Lisdes",
+    "warna": "#e09a00",
+    "penanda": "DUMMY LISDES"
+  }
 }
