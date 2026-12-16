@@ -23,9 +23,9 @@ DASHBOARD DIJ/
 
 | Rute | Isi |
 |---|---|
-| `#/all` Keseluruhan | KPI UP3, kartu 4 sistem + lisdes, komposisi aset per sistem, peta (warna = sistem) |
+| `#/all` Keseluruhan | KPI UP3, kartu 4 sistem + lisdes, peta (warna = sistem) |
 | `#/nabire` `#/topo` `#/enarotali` `#/sugapa` | Sistem isolated: KPI, peta (warna = penyulang), grafik, ringkasan penyulang |
-| `#/lisdes` | 5 lokasi Listrik Desa: kapasitas, tahun operasi, jarak ke jaringan JTM terdekat |
+| `#/lisdes` | 5 lokasi Listrik Desa: sistem isolated berdiri sendiri — kapasitas, tahun operasi, unit layanan |
 
 Setiap halaman juga memuat tabel aset (cari, urutkan, unduh CSV, klik baris untuk melihat lokasi di peta) dan daftar temuan kualitas data.
 

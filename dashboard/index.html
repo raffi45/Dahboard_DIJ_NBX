@@ -74,14 +74,6 @@
         <!-- Ringkasan per sistem (halaman Keseluruhan) -->
         <section class="sysgrid" id="sysCard" data-page="all"></section>
 
-        <section class="card reveal" id="compareCard" data-page="all">
-          <div class="sechead">
-            <div class="sectitle"><span class="sicon">📊</span><div><h3>Komposisi aset per sistem</h3><p>porsi tiap sistem terhadap total UP3 · arahkan kursor ke segmen untuk angka</p></div></div>
-            <div class="syslegend" id="sysLegend"></div>
-          </div>
-          <div id="compare" class="compare"></div>
-        </section>
-
         <!-- Kartu lisdes (halaman Lisdes) -->
         <section class="lisgrid" id="lisGrid" data-page="lisdes"></section>
 
@@ -111,7 +103,7 @@
         <section class="grid2" data-page="grid">
           <div class="card reveal"><div class="sectitle"><span class="sicon">📏</span><div><h3>Panjang JTM per penyulang</h3><p id="jtmNote">kms, dari atribut PANJANG_HANTARAN</p></div></div><div class="chartbox" id="boxJtm"><canvas id="cJtm"></canvas></div></div>
           <div class="card reveal"><div class="sectitle"><span class="sicon">⚡</span><div><h3>Kapasitas trafo per penyulang</h3><p>kVA terpasang (tanpa lisdes)</p></div></div><div class="chartbox" id="boxKvaF"><canvas id="cKvaF"></canvas></div></div>
-          <div class="card reveal"><div class="sectitle"><span class="sicon">📅</span><div><h3>Gardu menurut tahun buat</h3><p id="thNote">unit per tahun (TH_BUAT)</p></div></div><div class="chartbox"><canvas id="cTahun"></canvas></div></div>
+          <div class="card reveal"><div class="sectitle"><span class="sicon">🎛️</span><div><h3>Peralatan switching per penyulang</h3><p id="swNote">unit per penyulang</p></div></div><div class="chartbox" id="boxSw"><canvas id="cSw"></canvas></div></div>
           <div class="card reveal"><div class="sectitle"><span class="sicon">🔌</span><div><h3>Trafo menurut kapasitas</h3><p>jumlah unit per ukuran kVA</p></div></div><div class="chartbox"><canvas id="cKva"></canvas></div></div>
         </section>
 

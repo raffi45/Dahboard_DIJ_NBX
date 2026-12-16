@@ -305,29 +305,16 @@ def main():
         t["y"] = round(t["y"], 5) if t["y"] is not None else None
         t["x"] = round(t["x"], 5) if t["x"] is not None else None
 
-    # ---- Lisdes: jarak ke jaringan sistem terdekat
-    sys_pts = collections.defaultdict(list)
-    for t in out["aset"]["tiang"] + out["aset"]["kit"]:
-        if t["y"] is not None and t["s"] != "lain":
-            sys_pts[t["s"]].append((t["y"], t["x"], t["n"]))
+    # ---- Lisdes: sistem isolated berdiri sendiri (tidak dihubungkan ke jaringan JTM)
     lis_recs = []
     for r in lisdes:
         la, lo = num(r.get("latitudey")), num(r.get("longitudex"))
         ok = valid_xy(la, lo)
-        best = (None, 1e9, None)
-        if ok:
-            for s, ps in sys_pts.items():
-                for p in ps:
-                    dk = hav_km((la, lo), p[:2])
-                    if dk < best[1]:
-                        best = (s, dk, p)
         nm = clean(r.get("description")).upper().replace(LIS["penanda"], "").strip().title()
         lis_recs.append({
             "n": f"Lisdes {nm}", "id": clean(r.get("location")), "f": "", "s": LIS["id"],
             "y": round(la, 6) if ok else None, "x": round(lo, 6) if ok else None,
             "kva": num(r.get("kapasitas_trafo")),
-            "ns": best[0], "nd": round(best[1], 2) if best[0] else None,
-            "np": [round(best[2][0], 5), round(best[2][1], 5)] if best[0] else None, "nn": best[2][2] if best[0] else "",
             "p": [clean(r.get("formattedaddress")), clean(r.get("kapasitas_trafo")), clean(r.get("voltage_level")),
                   xdate(r.get("installdate")), clean(r.get("merk_trafo")), clean(r.get("city")), clean(r.get("owner_aset"))],
         })
@@ -383,7 +370,7 @@ def main():
               f"{len(f('gardu')):>8}{len(f('trafo')):>8}{sum(r['kva'] or 0 for r in f('trafo')):>9.0f}{len(f('tiang')):>8}")
     print("\nLisdes:")
     for r in lis_recs:
-        print(f"  {r['n']:<22} {r['kva'] or 0:>5.0f} kVA  terdekat: {r['ns']} {r['nd']} km")
+        print(f"  {r['n']:<22} {r['kva'] or 0:>5.0f} kVA  beroperasi {r['p'][3] or '-'}")
     print(f"\nPenyulang: {len(penyulang)} | Temuan kualitas data: {len(qa)}")
     for k, v in collections.Counter(q[0] for q in qa).most_common():
         print(f"   - {k}: {v}")

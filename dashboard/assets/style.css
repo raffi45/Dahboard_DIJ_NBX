@@ -259,17 +259,6 @@ a.chip:hover{background:rgba(255,255,255,.18);transform:translateY(-1px)}
 .pick[hidden]{display:none}
 
 /* komposisi per sistem */
-.syslegend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;font-weight:600;color:var(--text2)}
-.syslegend span{display:inline-flex;align-items:center;gap:6px}
-.syslegend i{width:11px;height:11px;border-radius:3px}
-.compare{display:flex;flex-direction:column;gap:13px}
-.crow{display:grid;grid-template-columns:190px 1fr;gap:16px;align-items:center}
-.clab b{display:block;font-size:13px}
-.clab span{font-size:11.5px;color:var(--text2);font-variant-numeric:tabular-nums}
-.cbar{display:flex;height:26px;border-radius:8px;overflow:hidden;background:var(--grid);gap:2px}
-.cbar i{display:flex;align-items:center;justify-content:center;width:0;background:var(--c);transition:width 1.2s cubic-bezier(.2,.8,.2,1),filter .2s;min-width:0;cursor:default}
-.cbar i:hover{filter:brightness(1.12) saturate(1.1)}
-.cbar em{font-style:normal;font-size:11px;font-weight:800;color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.25);white-space:nowrap}
 
 /* lisdes */
 .lisgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px;margin-bottom:20px}
@@ -319,7 +308,6 @@ a.chip:hover{background:rgba(255,255,255,.18);transform:translateY(-1px)}
 .grid2 .reveal:nth-child(2){transition-delay:.08s}.grid2 .reveal:nth-child(4){transition-delay:.08s}
 
 @media (max-width:900px){
-  .crow{grid-template-columns:1fr;gap:6px}
   .nav .sidelabel{display:none}
 }
 @media (prefers-reduced-motion:reduce){

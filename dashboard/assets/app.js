@@ -131,7 +131,7 @@
   L.control.scale({ imperial: false }).addTo(map);
 
   const groups = {};
-  [...ORDER_LAYERS, "ctx", "link"].forEach((k) => (groups[k] = L.layerGroup()));
+  [...ORDER_LAYERS, "ctx"].forEach((k) => (groups[k] = L.layerGroup()));
   const built = {};
   const markerOf = new WeakMap();
 
@@ -149,7 +149,7 @@
       (phbByG[r.n] || []).forEach((t) => (h += `<div class="sec">${esc(t.n)}</div>${propTable("phbtr", t)}`));
     }
     if (key === "kit" && r.out?.length) h += `<div class="sec">Penyulang keluar</div><div>${esc(r.out.map(short).join(", "))}</div>`;
-    if (key === "lisdes" && r.ns) h += `<div class="sec">Jaringan terdekat</div><div><b>${nf(r.nd, 1)} km</b> ke ${esc(sysById[r.ns]?.nama || r.ns)}<br><span class="muted small">${esc(r.nn)}</span></div>`;
+    if (key === "lisdes") h += `<div class="sec">Status</div><div>Sistem isolated · berdiri sendiri, tidak terhubung jaringan JTM</div>`;
     return h + `<div class="muted small" style="margin-top:6px">${r.y}, ${r.x} · <a target="_blank" rel="noopener" href="https://www.google.com/maps?q=${r.y},${r.x}">Google Maps</a></div></div>`;
   }
   function popupLine(key, r) {
@@ -195,17 +195,12 @@
     // konteks: di halaman lisdes, seluruh JTM ditampilkan tipis abu-abu
     if (isLis()) {
       for (const r of D.garis.jtm) if (r.c.length > 1) groups.ctx.addLayer(L.polyline(r.c, { renderer: canvas, color: sysColor(r.s), weight: 2, opacity: 0.45, interactive: false }));
-      for (const r of D.aset.lisdes) {
-        if (!r.np || r.y == null) continue;
-        groups.link.addLayer(L.polyline([[r.y, r.x], r.np], { renderer: canvas, color: LIS.warna, weight: 2, dashArray: "6 6", opacity: 0.9 })
-          .bindTooltip(`${nf(r.nd, 1)} km ke ${esc(sysName(r.ns))}`, { sticky: true }));
-      }
-      groups.ctx.addTo(map); groups.link.addTo(map);
-    } else { map.removeLayer(groups.ctx); map.removeLayer(groups.link); }
+      groups.ctx.addTo(map);
+    } else map.removeLayer(groups.ctx);
     applyLayerVisibility();
 
     const b = L.latLngBounds([]);
-    if (isLis()) D.aset.lisdes.forEach((r) => { if (r.y != null) { b.extend([r.y, r.x]); if (r.np) b.extend(r.np); } });
+    if (isLis()) D.aset.lisdes.forEach((r) => { if (r.y != null) b.extend([r.y, r.x]); });
     else {
       scoped("jtm").forEach((r) => r.c.length > 1 && b.extend(r.c));
       [...scoped("kit"), ...scoped("gardu")].forEach((r) => r.y != null && b.extend([r.y, r.x]));
@@ -317,14 +312,14 @@
   function kpiDefs() {
     const C = PAL;
     if (isLis()) {
-      const L_ = D.aset.lisdes, far = [...L_].sort((a, b) => (b.nd || 0) - (a.nd || 0))[0] || {};
+      const L_ = D.aset.lisdes, big = [...L_].sort((a, b) => (b.kva || 0) - (a.kva || 0))[0] || {};
       const yrs = L_.map((r) => r.p[3]).filter(Boolean).sort();
-      const avg = L_.length ? sum(L_, "nd") / L_.length : 0;
+      const tot = sum(L_, "kva");
       return [
-        ["Lokasi lisdes", L_.length, 0, "desa", "trafo berdiri sendiri", "pin", 1, LIS.warna],
-        ["Kapasitas terpasang", sum(L_, "kva"), 0, "kVA", `${L_.map((r) => nf(r.kva)).join(" + ")} kVA`, "bulb", 1, C[3]],
-        ["Jarak rata-rata", avg, 1, "km", "ke jaringan JTM terdekat", "ruler", Math.min(1, avg / Math.max(1, far.nd || 1)), C[0]],
-        ["Terjauh", far.nd || 0, 1, "km", far.n || "", "ruler", 1, C[1]],
+        ["Lokasi lisdes", L_.length, 0, "desa", "sistem isolated berdiri sendiri", "pin", 1, LIS.warna],
+        ["Kapasitas terpasang", tot, 0, "kVA", `${L_.map((r) => nf(r.kva)).join(" + ")} kVA`, "bulb", 1, C[3]],
+        ["Rata-rata per desa", L_.length ? tot / L_.length : 0, 0, "kVA", "kapasitas trafo per lokasi", "trafo", 1, C[0]],
+        ["Kapasitas terbesar", big.kva || 0, 0, "kVA", big.n || "", "trafo", tot ? (big.kva || 0) / tot : 0, C[1]],
         ["Terbaru beroperasi", +(yrs.at(-1) || "0").slice(0, 4), 0, "", yrs.length ? `sejak ${yrs[0].slice(0, 4)} (paling awal)` : "", "cal", 1, C[2]],
       ];
     }
@@ -344,7 +339,7 @@
       ["Kabel TM", sum(mv, "la"), 2, "kms", `${nf(mv.length)} ruas SKTM`, "cable", share(sum(mv, "la"), "mvcable", "la"), C[0]],
       ["Kabel TR", sum(lv, "la"), 2, "km", `${nf(lv.length)} ruas · ${nf(scoped("phbtr").length)} PHB-TR`, "plug", share(sum(lv, "la"), "lvcable", "la"), C[6]],
     ];
-    if (st.sys === "all") k.push(["Lisdes", D.aset.lisdes.length, 0, "lokasi", `${nf(sum(D.aset.lisdes, "kva"))} kVA · di luar jaringan`, "bulb", 1, LIS.warna]);
+    if (st.sys === "all") k.push(["Lisdes", D.aset.lisdes.length, 0, "lokasi", `${nf(sum(D.aset.lisdes, "kva"))} kVA · sistem isolated`, "bulb", 1, LIS.warna]);
     return k;
   }
   function renderKpis() {
@@ -372,7 +367,7 @@
     requestAnimationFrame(() => requestAnimationFrame(() => root.querySelectorAll("[data-w]").forEach((b) => (b.style.width = b.dataset.w + "%"))));
   }
 
-  // ---------------------------------------------------------------- kartu sistem & komposisi (Keseluruhan)
+  // ---------------------------------------------------------------- kartu sistem (Keseluruhan)
   const metrics = (id) => {
     const tr = ofSys("trafo", id);
     return { jtm: sum(ofSys("jtm", id), "la"), tiang: ofSys("tiang", id).length, gardu: ofSys("gardu", id).length, kva: sum(tr, "kva"),
@@ -398,13 +393,13 @@
     const L_ = D.aset.lisdes;
     cards.push(`<div class="sys lis" data-s="${LIS.id}" role="link" tabindex="0" style="--c:${LIS.warna};animation-delay:${SYS.length * 70}ms">
       <span class="go">→</span>
-      <div class="hd"><div class="ic">${SYS_ICON.lisdes}</div><div><h4>${esc(LIS.nama)}</h4><div class="wil">trafo desa di luar jaringan JTM</div></div></div>
+      <div class="hd"><div class="ic">${SYS_ICON.lisdes}</div><div><h4>${esc(LIS.nama)}</h4><div class="wil">sistem isolated · berdiri sendiri</div></div></div>
       <div class="kits">${L_.map((r) => `<span>💡 ${esc(r.n.replace(/^Lisdes /, ""))}</span>`).join("")}</div>
       <div class="mini">
         <div><b data-v="${L_.length}" data-d="0">0</b><span>lokasi</span></div>
         <div><b data-v="${sum(L_, "kva")}" data-d="0">0</b><span>kVA</span></div>
-        <div><b data-v="${L_.length ? sum(L_, "nd") / L_.length : 0}" data-d="1">0</b><span>km rata² ke JTM</span></div>
-        <div><b data-v="${Math.max(0, ...L_.map((r) => r.nd || 0))}" data-d="1">0</b><span>km terjauh</span></div>
+        <div><b data-v="${L_.length ? sum(L_, "kva") / L_.length : 0}" data-d="0">0</b><span>kVA rata²</span></div>
+        <div><b data-v="${new Set(L_.map((r) => r.p[5]).filter(Boolean)).size}" data-d="0">0</b><span>kabupaten</span></div>
       </div></div>`);
     $("#sysCard").innerHTML = cards.join("");
     $$("#sysCard .sys").forEach((el) => {
@@ -414,23 +409,10 @@
     });
     countUp($("#sysCard"));
   }
-  function renderCompare() {
-    const rows = [["Panjang JTM", "jtm", 1, "kms"], ["Tiang TM", "tiang", 0, "batang"], ["Gardu distribusi", "gardu", 0, "unit"], ["Kapasitas trafo", "kva", 0, "kVA"], ["Peralatan switching", "sw", 0, "unit"], ["Penyulang", "feeder", 0, ""]];
-    const M = Object.fromEntries(SYS.map((s) => [s.id, metrics(s.id)]));
-    $("#sysLegend").innerHTML = SYS.map((s) => `<span><i style="background:${s.warna}"></i>${esc(s.singkat)}</span>`).join("");
-    $("#compare").innerHTML = rows.map(([lab, k, d, u]) => {
-      const tot = sum(SYS, (s) => M[s.id][k]) || 1;
-      return `<div class="crow"><div class="clab"><b>${lab}</b><span>${nf(tot, d)} ${u}</span></div><div class="cbar">${SYS.map((s) => {
-        const v = M[s.id][k], p = (v / tot) * 100;
-        return `<i style="--c:${s.warna}" data-w="${p.toFixed(2)}" title="${esc(s.singkat)}: ${nf(v, d)} ${u} (${nf(p, 1)}%)">${p >= 9 ? `<em>${nf(p, 0)}%</em>` : ""}</i>`;
-      }).join("")}</div></div>`;
-    }).join("");
-    countUp($("#compare"));
-  }
 
   // ---------------------------------------------------------------- kartu lisdes
   function renderLisGrid() {
-    const L_ = D.aset.lisdes, maxD = Math.max(1, ...L_.map((r) => r.nd || 0));
+    const L_ = D.aset.lisdes, maxK = Math.max(1, ...L_.map((r) => r.kva || 0));
     const bulan = (s) => { if (!s) return "-"; const [y, m] = s.split("-"); return `${["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"][+m - 1] || ""} ${y}`; };
     $("#lisGrid").innerHTML = L_.map((r, i) => `
       <div class="lcard" data-i="${i}" style="animation-delay:${i * 70}ms" role="button" tabindex="0">
@@ -438,9 +420,10 @@
           <div class="kva"><b>${nf(r.kva)}</b><span>kVA</span></div></div>
         <div class="lrow"><span>Beroperasi</span><b>${bulan(r.p[3])}</b></div>
         <div class="lrow"><span>Tegangan</span><b>${esc(r.p[2] || "-")} kV</b></div>
-        <div class="dist"><div class="dl"><span>Ke jaringan terdekat</span><b>${r.nd != null ? nf(r.nd, 1) + " km" : "-"}</b></div>
-          <div class="track"><i style="--c:${sysColor(r.ns)}" data-w="${(((r.nd || 0) / maxD) * 100).toFixed(1)}"></i></div>
-          <div class="muted small">${r.ns ? "Sistem " + esc(sysName(r.ns)) + " · " + esc(r.nn) : ""}</div></div>
+        <div class="lrow"><span>Unit layanan</span><b>${esc(r.p[6] || "-")}</b></div>
+        <div class="dist"><div class="dl"><span>Kapasitas relatif</span><b>${nf(((r.kva || 0) / maxK) * 100, 0)}%</b></div>
+          <div class="track"><i style="--c:${LIS.warna}" data-w="${(((r.kva || 0) / maxK) * 100).toFixed(1)}"></i></div>
+          <div class="muted small">Sistem isolated · tidak terhubung jaringan JTM</div></div>
       </div>`).join("");
     $$("#lisGrid .lcard").forEach((el) => {
       const go = () => focusRecord("lisdes", L_[+el.dataset.i]);
@@ -490,18 +473,36 @@
     hbar("cKvaF", "#boxKvaF", fs.map((p) => [short(p.nama), sum(tr[p.nama] || [], "kva"), colorBy(p)]).filter((r) => r[1] > 0).sort((a, b) => b[1] - a[1]), "kVA", 0);
     $("#jtmNote").textContent = st.sys === "all" ? "kms, warna = sistem" : "kms, dari atribut PANJANG_HANTARAN";
 
-    const th = {};
-    scoped("gardu").forEach((r) => { const y = r.p[2] || "?"; th[y] = (th[y] || 0) + 1; });
-    const ys = Object.keys(th).sort();
-    const base = cssVar("--series");
-    barChart("cTahun", ys, ys.map((y) => th[y]), { horizontal: false, unit: "gardu", colors: ys.map((y) => (y === "2000" ? cssVar("--warn") : base)) });
-    const n2000 = th["2000"] || 0;
-    $("#thNote").textContent = n2000 ? `unit per tahun · ${nf(n2000)} gardu bertahun 2000 (warna kuning) kemungkinan nilai bawaan, perlu verifikasi` : "unit per tahun (TH_BUAT)";
+    renderSwChart(fs);
 
     const kv = {};
     scoped("trafo").forEach((r) => { const k = r.kva != null ? nf(r.kva) : "?"; kv[k] = (kv[k] || 0) + 1; });
     const ks = Object.keys(kv).sort((a, b) => (parseFloat(a.replace(/\./g, "")) || 0) - (parseFloat(b.replace(/\./g, "")) || 0));
     barChart("cKva", ks.map((k) => k + " kVA"), ks.map((k) => kv[k]), { horizontal: false, unit: "trafo" });
+  }
+
+  // Peralatan switching & proteksi per penyulang (batang bertumpuk)
+  function renderSwChart(fs) {
+    const kinds = [["lbs", "LBS / Recloser", cssVar("--series")], ["dsw", "LBS 3-way", PAL[6]], ["co", "CO / DS", PAL[4]]];
+    const by = Object.fromEntries(kinds.map(([k]) => [k, groupBy(scoped(k), "f")]));
+    const rows = fs.map((p) => [short(p.nama), ...kinds.map(([k]) => (by[k][p.nama] || []).length)])
+      .filter((r) => r[1] + r[2] + r[3] > 0).sort((a, b) => b[1] + b[2] + b[3] - (a[1] + a[2] + a[3]));
+    $("#boxSw").style.height = Math.max(240, rows.length * 24 + 70) + "px";
+    $("#swNote").textContent = `unit per penyulang · total ${nf(sum(rows, (r) => r[1] + r[2] + r[3]))} unit`;
+    charts.cSw?.destroy();
+    Chart.defaults.color = cssVar("--text2");
+    charts.cSw = new Chart(document.getElementById("cSw"), {
+      type: "bar",
+      data: { labels: rows.map((r) => r[0]), datasets: kinds.map(([, lab, c], i) => ({ label: lab, data: rows.map((r) => r[i + 1]), backgroundColor: c, borderRadius: 4, borderSkipped: false, maxBarThickness: 22, categoryPercentage: 0.85 })) },
+      options: {
+        indexAxis: "y", maintainAspectRatio: false,
+        animation: reduceMotion ? false : { duration: 800, easing: "easeOutQuart" },
+        plugins: { legend: { position: "top", align: "end", labels: { boxWidth: 10, boxHeight: 10, useBorderRadius: true, borderRadius: 3, font: { weight: 600 } } },
+          tooltip: { backgroundColor: "#0b2545", padding: 10, cornerRadius: 10, titleFont: { weight: 700 }, callbacks: { label: (c) => ` ${c.dataset.label}: ${nf(c.raw)} unit` } } },
+        scales: { x: { stacked: true, grid: { color: cssVar("--grid") }, border: { display: false }, ticks: { precision: 0 }, beginAtZero: true },
+          y: { stacked: true, grid: { display: false }, border: { color: cssVar("--axis") }, ticks: { autoSkip: false, font: { weight: 600 } } } },
+      },
+    });
   }
 
   // ---------------------------------------------------------------- tabel ringkasan penyulang
@@ -543,7 +544,6 @@
     if (j.geom === "line") { cols.push(["Panjang atribut (km)", (r) => r.la, 3]); if (key === "jtm") cols.push(["Panjang rangkaian tiang (km)", (r) => r.lg, 3]); }
     else cols.push(["ID aset", (r) => r.id]);
     j.fields.forEach((f, i) => cols.push([f, (r) => r.p[i]]));
-    if (key === "lisdes") cols.push(["Sistem terdekat", (r) => sysName(r.ns)], ["Jarak ke JTM (km)", (r) => r.nd, 2]);
     if (j.geom !== "line") cols.push(["Lat", (r) => r.y], ["Lon", (r) => r.x]);
     return cols;
   }
@@ -647,7 +647,7 @@
       chips = SYS.map((s) => `<a class="chip" href="#/${s.id}" style="--c:${s.warna}"><i></i>${esc(s.singkat)}</a>`).concat(`<a class="chip" href="#/${LIS.id}" style="--c:${LIS.warna}"><i></i>${esc(LIS.singkat)}</a>`);
     } else if (page.id === LIS.id) {
       eyebrow = "💡 Listrik desa";
-      sub = "Trafo desa yang berdiri sendiri (belum tersambung jaringan JTM). Jarak dihitung ke tiang/pembangkit sistem terdekat.";
+      sub = "Sistem isolated skala desa: setiap lokasi dilayani trafo yang berdiri sendiri, tidak terhubung ke jaringan JTM sistem mana pun.";
       chips = D.aset.lisdes.map((r) => `<span class="chip" style="--c:${LIS.warna}"><i></i>${esc(r.n.replace(/^Lisdes /, ""))} · ${nf(r.kva)} kVA</span>`);
     } else {
       eyebrow = st.feeder ? `⚡ Fokus penyulang ${short(st.feeder)}` : "⚡ Sistem isolated";
@@ -673,9 +673,9 @@
     $("#empty").hidden = !empty; $("#content").hidden = empty;
     $("#fFeeder").disabled = empty;
     if (empty) { renderEmpty(page); return; }
-    $("#mapSub").textContent = st.sys === "all" ? "warna garis = sistem · klik aset untuk detail" : isLis() ? "garis putus-putus = jarak ke jaringan JTM terdekat" : "garis JTM berwarna per penyulang · klik aset untuk detail";
+    $("#mapSub").textContent = st.sys === "all" ? "warna garis = sistem · klik aset untuk detail" : isLis() ? "lokasi lisdes · garis tipis = JTM sistem sebagai konteks" : "garis JTM berwarna per penyulang · klik aset untuk detail";
     renderKpis();
-    if (st.sys === "all") { renderSysCards(); renderCompare(); }
+    if (st.sys === "all") renderSysCards();
     if (isLis()) renderLisGrid();
     else { renderCharts(); renderFeederTable(); }
     renderLayerPanel(); renderAsetTabs(); renderAsetTable(); renderQa();
