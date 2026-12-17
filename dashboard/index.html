@@ -13,6 +13,7 @@
   <script>try{const t=new URLSearchParams(location.search).get("theme")||localStorage.getItem("dij-theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
 </head>
 <body>
+<div class="routebar" id="routebar" aria-hidden="true"></div>
 <div class="shell">
   <!-- ============ SIDEBAR ============ -->
   <aside class="side">
@@ -76,6 +77,9 @@
 
         <!-- Kartu lisdes (halaman Lisdes) -->
         <section class="lisgrid" id="lisGrid" data-page="lisdes"></section>
+
+        <!-- Sub-halaman satu lisdes -->
+        <section class="lisone" id="lisDetail" data-page="lisone"></section>
 
         <section class="card mapcard reveal">
           <div class="sechead">
