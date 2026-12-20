@@ -1,17 +1,17 @@
 # Dashboard Data Induk Jaringan — PLN UP3 Nabire
 
-Dashboard web statis: **HTML + Leaflet (peta) + Chart.js (grafik)**. Data dikonversi dari ekspor GIS (`datagis2.xls`) oleh skrip Python.
+Dashboard web statis: **HTML + Leaflet (peta) + Chart.js (grafik)**. Data dikonversi dari workbook data induk jaringan (`data_sumber/DIJ_UP3_Nabire.xlsx`, gabungan ekspor GIS + Maximo) oleh skrip Python.
 Tidak perlu server, database, atau proses build JavaScript, sehingga bisa di-hosting gratis.
 
 ## Struktur folder
 
 ```
 DASHBOARD DIJ/
-├─ datagis2.xls                 ← sumber data utama (JANGAN ikut diunggah)
+├─ data_sumber/
+│  └─ DIJ_UP3_Nabire.xlsx       ← sumber data utama (JANGAN ikut diunggah)
 ├─ update_data.bat              ← klik 2x untuk memperbarui data dashboard
-├─ analisis_sistem_isolated.py  ← analisis klaster spasial → rekap_sistem_isolated.xlsx (referensi pemetaan sistem)
 ├─ tools/
-│  ├─ build_data.py             ← konversi datagis2.xls → dashboard/data/data.js
+│  ├─ build_data.py             ← konversi workbook → dashboard/data/data.js
 │  └─ config_sistem.json        ← sistem: penyulang, pembangkit, warna; penanda lisdes; alias salah ketik
 └─ dashboard/                   ← FOLDER INI SAJA yang di-deploy
    ├─ index.html
@@ -24,23 +24,26 @@ DASHBOARD DIJ/
 | Rute | Isi |
 |---|---|
 | `#/all` Keseluruhan | KPI UP3, kartu 4 sistem + lisdes, peta (warna = sistem) |
-| `#/nabire` `#/topo` `#/enarotali` `#/sugapa` | Sistem isolated: KPI, peta (warna = penyulang), grafik, ringkasan penyulang |
+| `#/nabire` `#/topo` `#/enarotali` `#/sugapa` | Sistem isolated: KPI, peta (warna = penyulang), grafik (JTM, JTR, kapasitas & pembebanan trafo, switching), ringkasan penyulang |
 | `#/lisdes` | 5 lokasi Listrik Desa: sistem isolated berdiri sendiri — kapasitas, tahun operasi, unit layanan |
-| `#/lisdes/<desa>` | Sub-halaman tiap lisdes (mis. `#/lisdes/napan`): profil, perbandingan kapasitas, linimasa operasi, peta lokasi |
 
 Setiap halaman juga memuat tabel aset (cari, urutkan, unduh CSV, klik baris untuk melihat lokasi di peta) dan daftar temuan kualitas data.
 
 ## Memperbarui data
 
-1. Ganti `datagis2.xls` dengan ekspor terbaru (nama sheet dan kolom tetap sama).
-2. Klik dua kali `update_data.bat`, atau jalankan `python tools/build_data.py` (butuh `pip install xlrd`).
+1. Timpa `data_sumber/DIJ_UP3_Nabire.xlsx` dengan versi terbaru (nama file, sheet, dan kolom tetap sama).
+   Nama/lokasi file lain bisa diatur di `"sumber"` pada `tools/config_sistem.json`.
+2. Klik dua kali `update_data.bat`, atau jalankan `python tools/build_data.py` (butuh `pip install openpyxl`).
 3. Buka `dashboard/index.html` untuk memeriksa hasilnya, lalu unggah ulang folder `dashboard/`.
 
 Catatan:
 - **Penyulang baru**: tambahkan nama penyulang ke sistemnya di `tools/config_sistem.json`. Penyulang yang belum terdaftar
   otomatis dipetakan ke sistem pembangkit sumbernya (sheet `MVCELL_GI_KIT`).
-- **Jalur JTM**: `datagis2.xls` tidak menyimpan vertex garis, sehingga jalur disusun dari tiang (`KODE_HANTARAN` + `SOURCESTARTMEASURE`).
-  Kabel TM/TR dan STLTM tidak punya koordinat, jadi hanya tampil di tabel.
+- **Jalur JTM** disusun dari tiang TM (`KODE_HANTARAN` + `SOURCESTARTMEASURE`).
+- **Jalur JTR** digambar dari kolom `VERTEX` sheet JTR (nama tiang TR / gardu di kedua ujung segmen).
+  Tiang TM dan tiang TR sama-sama di sheet `TIANG`, dibedakan lewat `SUBCLASS`.
+- **Pembebanan trafo** dibaca dari `PEMBEBANANTRAFO` (%) dan `BEBAN_MEDIAN_KVA`.
+- Kabel TM/TR (LV Cable) dan STLTM tidak punya koordinat, jadi hanya tampil di tabel.
 - **Lisdes**: trafo yang `DESCRIPTION`-nya memuat `DUMMY LISDES` ditampilkan di halaman Lisdes, tidak ikut total trafo sistem.
 
 ## Deploy gratis

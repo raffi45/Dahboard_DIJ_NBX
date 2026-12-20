@@ -1,34 +1,34 @@
 """
-build_data.py — Konversi datagis2.xls (ekspor GIS UP3 Nabire) -> dashboard/data/data.js
+build_data.py — Konversi data induk jaringan (ekspor GIS/Maximo UP3 Nabire) -> dashboard/data/data.js
 
 Cara pakai (dari folder proyek):
     python tools/build_data.py
-    python tools/build_data.py "path/ke/datagis2.xls"
+    python tools/build_data.py "path/ke/file.xlsx"
 
-Butuh: xlrd  (pip install xlrd)   — untuk membaca .xls
-Hasil: dashboard/data/data.js  (window.DIJ = {...}) — bisa dibuka langsung (file://) maupun di-hosting statis.
+Butuh: openpyxl (pip install openpyxl). File .xls lama juga bisa dibaca bila xlrd terpasang.
+Hasil: dashboard/data/data.js  (window.DIJ = {...}): bisa dibuka langsung (file://) maupun di-hosting statis.
 
 Catatan sumber:
-- datagis2.xls tidak berisi geometri garis (kolom VERTEX kosong). Jalur JTM disusun ulang dari
-  titik TIANG: tiang dikelompokkan per segmen (KODE_HANTARAN = DESCRIPTION JTM) lalu diurutkan
-  menurut SOURCESTARTMEASURE. Kabel TM/TR dan STLTM tidak punya koordinat -> hanya tampil di tabel.
+- Jalur JTM disusun dari titik TIANG TM: tiang dikelompokkan per segmen (KODE_HANTARAN = DESCRIPTION JTM)
+  lalu diurutkan menurut SOURCESTARTMEASURE.
+- Jalur JTR diambil dari kolom VERTEX ("ujung awal;ujung akhir" = nama tiang TR / gardu).
+- Kabel TM/TR dan STLTM tidak punya koordinat, jadi hanya tampil di tabel.
 - Pemetaan sistem & lisdes diatur di tools/config_sistem.json.
 """
-import json, math, sys, datetime, collections, re
+import json, math, sys, datetime, collections, re, functools
 from pathlib import Path
-
-import xlrd
 
 ROOT = Path(__file__).resolve().parent.parent
 CFG = json.loads((ROOT / "tools" / "config_sistem.json").read_text(encoding="utf-8"))
-SRC = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / CFG.get("sumber", "datagis2.xls")
+SRC = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / CFG.get("sumber", "data_sumber/DIJ_UP3_Nabire.xlsx")
 OUT = ROOT / "dashboard" / "data" / "data.js"
 
 LAT_RANGE, LON_RANGE = (-10.0, 0.5), (129.0, 141.5)  # batas wajar wilayah Papua
-EXCEL_2000 = 36526.0  # 2000-01-01 sebagai serial Excel (tanggal bawaan/placeholder)
+DATE_2000 = datetime.date(2000, 1, 1)  # tanggal bawaan/placeholder di Maximo
 
 # ---------------------------------------------------------------- definisi jenis aset
-# fields: (kolom, label tampilan)
+# fields: (kolom, label tampilan). "where": saring baris sheet (mis. TIANG berisi tiang TM & TR).
+is_tr = lambda r: clean(r.get("subclass")).upper() == "TIANG TR"
 POINTS = {
     "kit": dict(sheet="GARDU_INDUK", label="Pembangkit", id="location",
                 fields=[("city", "Kabupaten"), ("formattedaddress", "Alamat"), ("assetclasshi", "Kelas"),
@@ -36,6 +36,9 @@ POINTS = {
     "gardu": dict(sheet="GARDU_DISTRIBUSI", label="Gardu Distribusi", id="location",
                   fields=[("nama_operasi", "Nama operasi"), ("type_gardu_distribusi", "Tipe gardu"), ("th_buat", "Tahun"),
                           ("formattedaddress", "Alamat"), ("city", "Kabupaten"), ("no_slo", "No. SLO")]),
+    "gh": dict(sheet="GARDU_HUBUNG", label="Gardu Hubung", id="location",
+               fields=[("nama_operasi", "Nama operasi"), ("type_gh", "Tipe"), ("th_buat", "Tahun"),
+                       ("formattedaddress", "Alamat"), ("city", "Kabupaten")]),
     "lbs": dict(sheet="SWITCHING_MOTORIZED", label="LBS / Recloser", id="assetnum",
                 fields=[("nama_operasi", "Nama operasi"), ("type_switch_motorized", "Tipe"), ("merk_switching", "Merk"),
                         ("parent", "Tiang"), ("kode_hantaran", "Segmen"), ("th_buat", "Tahun")]),
@@ -47,13 +50,18 @@ POINTS = {
                        ("parent", "Tiang"), ("kode_hantaran", "Segmen"), ("th_buat", "Tahun")]),
     "jointing": dict(sheet="JOINTING", label="Jointing", id="assetnum",
                      fields=[("type_jointing", "Tipe"), ("merk", "Merk"), ("parent", "Segmen"), ("formattedaddress", "Alamat")]),
-    "tiang": dict(sheet="TIANG", label="Tiang TM", id="tujdnumber",
+    "tiang": dict(sheet="TIANG", label="Tiang TM", id="tujdnumber", where=lambda r: not is_tr(r),
                   fields=[("ukuran_tiang", "Ukuran"), ("jenis_tiang", "Jenis"), ("kode_konstruksi_1", "Konstruksi"),
                           ("city", "Kabupaten"), ("kode_hantaran", "Segmen")]),
+    "tiangtr": dict(sheet="TIANG", label="Tiang TR", id="assetnum", where=is_tr,
+                    fields=[("jenis_tiang", "Jenis"), ("location_gardu", "Gardu"), ("streetaddress", "Kelurahan / jalan"),
+                            ("formattedaddress", "Distrik"), ("earthing", "Pembumian"), ("kode_hantaran", "Segmen")]),
 }
+TIANG_KEYS = ("tiang", "tiangtr")
 CHILDREN = {
     "trafo": dict(sheet="TRAFO_DISTRIBUSI", label="Trafo Distribusi", id="assetnum",
-                  fields=[("kapasitas_trafo", "Kapasitas (kVA)"), ("merk_trafo", "Merk"), ("serialnum", "No. seri"),
+                  fields=[("kapasitas_trafo", "Kapasitas (kVA)"), ("beban_median_kva", "Beban median (kVA)"),
+                          ("pembebanantrafo", "Pembebanan (%)"), ("merk_trafo", "Merk"), ("serialnum", "No. seri"),
                           ("th_buat", "Tahun"), ("vector_grup", "Vektor grup"), ("voltage_level_secondary", "Tegangan sekunder (kV)")]),
     "phbtr": dict(sheet="PHBTR", label="PHB-TR", id="assetnum",
                   fields=[("jenis_phbtr", "Jenis"), ("jumlah_jurusan", "Jml jurusan"), ("jur_aktif", "Jurusan aktif"), ("th_buat", "Tahun")]),
@@ -62,6 +70,9 @@ LINES = {
     "jtm": dict(sheet="JTM", label="JTM (SUTM)",
                 fields=[("jenis_jtm", "Jenis penghantar"), ("ukuran_penghantar_tm", "Ukuran (mm²)"), ("sirkuit", "Sirkuit"),
                         ("connect_from", "Dari"), ("connect_to", "Ke"), ("th_buat", "Tahun")]),
+    "jtr": dict(sheet="JTR", label="JTR (SUTR)",
+                fields=[("type_jtr", "Jenis penghantar"), ("ukuran_penghantar_tr", "Ukuran (mm²)"), ("fasa", "Fasa"),
+                        ("location_gardu", "Gardu"), ("connect_from", "Dari"), ("connect_to", "Ke")]),
     "mvcable": dict(sheet="MVCABLE", label="Kabel TM (SKTM)",
                     fields=[("jenis_mvcable", "Jenis"), ("ukuran_penghantar_tm", "Ukuran (mm²)"),
                             ("connect_from", "Dari"), ("connect_to", "Ke")]),
@@ -72,12 +83,39 @@ LINES = {
                             ("connect_from", "Dari"), ("connect_to", "Ke")]),
 }
 
+
+# ---------------------------------------------------------------- pembaca workbook (.xlsx / .xls)
+class Workbook:
+    def __init__(self, path):
+        self.xls = path.suffix.lower() == ".xls"
+        if self.xls:
+            import xlrd
+            self.book = xlrd.open_workbook(str(path), on_demand=True)
+            self.names = self.book.sheet_names()
+        else:
+            import openpyxl
+            self.book = openpyxl.load_workbook(str(path), read_only=True, data_only=True)
+            self.names = self.book.sheetnames
+
+    def rows(self, name):
+        if self.xls:
+            import xlrd
+            sh = self.book.sheet_by_name(name)
+            it = ([xlrd.xldate_as_datetime(v, self.book.datemode) if c.ctype == xlrd.XL_CELL_DATE else v
+                   for c, v in zip(sh.row(i), sh.row_values(i))] for i in range(sh.nrows))
+        else:
+            it = self.book[name].iter_rows(values_only=True)
+        return it
+
+
 BOOK = None
 
 
 def clean(v):
     if v is None:
         return ""
+    if isinstance(v, datetime.datetime):
+        return v.strftime("%Y-%m-%d")
     if isinstance(v, float) and v.is_integer():
         v = int(v)
     s = str(v).strip()
@@ -91,32 +129,18 @@ def num(v):
         return None
 
 
-def xdate(v):
-    """Serial tanggal Excel -> 'YYYY-MM-DD'."""
-    f = num(v)
-    if not f:
-        return ""
-    try:
-        return xlrd.xldate_as_datetime(f, BOOK.datemode).strftime("%Y-%m-%d")
-    except Exception:
-        return clean(v)
+def is_default_date(v):
+    return isinstance(v, datetime.datetime) and v.date() == DATE_2000
 
 
+@functools.lru_cache(maxsize=None)
 def read_sheet(name):
-    if name not in BOOK.sheet_names():
-        print(f"  ! sheet '{name}' tidak ada — dilewati")
-        return []
-    sh = BOOK.sheet_by_name(name)
-    if sh.nrows < 2:
-        return []
-    head = [clean(h).lower() for h in sh.row_values(0)]
-    rows = []
-    for i in range(1, sh.nrows):
-        vals = sh.row_values(i)
-        if not any(v not in (None, "") for v in vals):
-            continue
-        rows.append(dict(zip(head, vals)))
-    return rows
+    if name not in BOOK.names:
+        print(f"  ! sheet '{name}' tidak ada, dilewati")
+        return ()
+    it = BOOK.rows(name)
+    head = [clean(h).lower() for h in next(it, [])]
+    return tuple(dict(zip(head, vals)) for vals in it if any(v not in (None, "") for v in vals))
 
 
 def valid_xy(la, lo):
@@ -148,7 +172,7 @@ LIS = CFG.get("lisdes", {"id": "lisdes", "nama": "Listrik Desa", "singkat": "Lis
 def main():
     global BOOK
     print(f"Membaca {SRC.name} ...")
-    BOOK = xlrd.open_workbook(str(SRC), on_demand=True)
+    BOOK = Workbook(SRC)
     qa = []
     out = {"aset": {}, "garis": {}, "jenis": {}}
 
@@ -184,25 +208,31 @@ def main():
         return "lain"
 
     def rec_props(d, r):
-        return [xdate(r.get(c)) if c in ("installdate", "operatingdate") else clean(r.get(c)) for c, _ in d["fields"]]
+        return [clean(r.get(c)) for c, _ in d["fields"]]
 
     # ---- titik
     gardu_info = {}
+    node_xy = {}  # nama tiang / gardu -> (lat, lon), untuk merangkai JTR
     for key, d in POINTS.items():
         recs = []
         for r in read_sheet(d["sheet"]):
+            if d.get("where") and not d["where"](r):
+                continue
             nm = clean(r.get("description"))
             if key == "kit":
                 f, s = "", KIT2SYS.get(nm.upper(), "lain")
             else:
                 f = feeder(r, d["label"], nm)
+                if not f and key == "tiangtr":
+                    g = gardu_info.get(clean(r.get("location_gardu")))
+                    f = g["f"] if g else ""
                 s = sistem_of(f)
             la, lo = num(r.get("latitudey")), num(r.get("longitudex"))
             ok = valid_xy(la, lo)
             if not ok:
                 qa_add("Koordinat kosong/di luar wilayah", d["label"], nm, f"{clean(r.get('latitudey'))}, {clean(r.get('longitudex'))}", s, f)
-            if key not in ("tiang", "kit"):
-                if num(r.get("installdate")) == EXCEL_2000:
+            if key not in TIANG_KEYS and key != "kit":
+                if is_default_date(r.get("installdate")):
                     qa_add("Tanggal pasang bawaan 2000-01-01", d["label"], nm, "kemungkinan placeholder, perlu verifikasi", s, f)
                 if clean(r.get("assetnum") or r.get("tujdnumber")) in ("ASET BARU", ""):
                     qa_add("Nomor aset belum terbit (ASET BARU)", d["label"], nm, "ASSETNUM/TUJDNUMBER kosong", s, f)
@@ -210,11 +240,13 @@ def main():
                     qa_add("Penyulang kosong", d["label"], nm, "", s, f)
             rec = {"n": nm, "id": clean(r.get(d["id"])), "f": f, "s": s,
                    "y": round(la, 6) if ok else None, "x": round(lo, 6) if ok else None, "p": rec_props(d, r)}
-            if key == "tiang":
+            if key in TIANG_KEYS:
                 rec["seg"] = clean(r.get("kode_hantaran"))
                 rec["m"] = num(r.get("sourcestartmeasure")) or 0.0
                 rec["an"] = clean(r.get("assetnum"))
             recs.append(rec)
+            if ok:
+                node_xy[nm] = (la, lo)
             if key == "gardu":
                 gardu_info[nm] = rec
         out["aset"][key] = recs
@@ -244,12 +276,13 @@ def main():
                 la, lo, ok = g["y"], g["x"], g["y"] is not None
             if not g:
                 qa_add("Tidak terhubung ke gardu", d["label"], nm, f"LOCATION '{par}' tidak ditemukan", s, f)
-            if num(r.get("installdate")) == EXCEL_2000:
+            if is_default_date(r.get("installdate")):
                 qa_add("Tanggal pasang bawaan 2000-01-01", d["label"], nm, "kemungkinan placeholder, perlu verifikasi", s, f)
             rec = {"n": nm, "id": clean(r.get(d["id"])), "g": par, "f": f, "s": s,
                    "y": round(la, 6) if ok else None, "x": round(lo, 6) if ok else None, "p": rec_props(d, r)}
             if key == "trafo":
                 rec["kva"] = num(r.get("kapasitas_trafo"))
+                rec["bbn"] = num(r.get("pembebanantrafo"))
                 if rec["kva"] is None:
                     qa_add("Kapasitas trafo kosong", d["label"], nm, "", s, f)
             recs.append(rec)
@@ -259,7 +292,7 @@ def main():
     for g in sorted(set(gardu_info) - {t["g"] for t in out["aset"]["trafo"]}):
         qa_add("Gardu tanpa data trafo", "Gardu Distribusi", g, "", gardu_info[g]["s"], gardu_info[g]["f"])
 
-    # ---- JTM: susun geometri dari tiang
+    # ---- garis: JTM disusun dari tiang, JTR dari VERTEX
     by_seg = collections.defaultdict(list)
     for t in out["aset"]["tiang"]:
         if t["y"] is not None:
@@ -269,11 +302,12 @@ def main():
         for r in read_sheet(d["sheet"]):
             nm = clean(r.get("description"))
             f = feeder(r, d["label"], nm)
-            if not f and key == "lvcable":
-                g = gardu_info.get(clean(r.get("location")))
+            if not f and key in ("lvcable", "jtr"):
+                par = clean(r.get("location_gardu") or r.get("location"))
+                g = gardu_info.get(par)
                 f = g["f"] if g else ""
                 if not g:
-                    qa_add("Tidak terhubung ke gardu", d["label"], nm, f"LOCATION '{clean(r.get('location'))}' tidak ditemukan", "lain", "")
+                    qa_add("Tidak terhubung ke gardu", d["label"], nm, f"LOCATION '{par}' tidak ditemukan", "lain", "")
             s = sistem_of(f)
             la = num(r.get("panjang_hantaran")) or 0.0
             pts = []
@@ -286,24 +320,40 @@ def main():
                 # ruas kabel tanah yang tercatat di sheet JTM memang tidak bertiang
                 if len(pts) < 2 and not nm.upper().startswith("MV CABLE"):
                     qa_add("JTM tanpa rangkaian tiang", d["label"], nm, f"{len(ps)} tiang ber-KODE_HANTARAN segmen ini", s, f)
+            elif key == "jtr":
+                ujung = [v.strip() for v in clean(r.get("vertex")).split(";") if v.strip()]
+                hilang = [v for v in ujung if v not in node_xy]
+                for v in ujung:
+                    if v in node_xy:
+                        p = (round(node_xy[v][0], 6), round(node_xy[v][1], 6))
+                        if not pts or pts[-1] != p:
+                            pts.append(p)
+                if len(pts) < 2:
+                    qa_add("JTR tanpa koordinat ujung", d["label"], nm,
+                           f"tidak ditemukan: {', '.join(hilang) or 'VERTEX kosong'}", s, f)
             lg = sum(hav_km(pts[i], pts[i + 1]) for i in range(len(pts) - 1)) if len(pts) > 1 else 0.0
             if key == "jtm" and la > 0.1 and lg > 0.1 and abs(la - lg) / max(la, lg) > 0.35:
                 qa_add("Panjang atribut beda >35% dari rangkaian tiang", d["label"], nm,
                        f"atribut {la:.3f} km vs rangkaian tiang {lg:.3f} km", s, f)
-            recs.append({"n": nm, "f": f, "s": s, "la": round(la, 4), "lg": round(lg, 4),
-                         "c": [list(p) for p in pts], "p": rec_props(d, r)})
+            rec = {"n": nm, "f": f, "s": s, "la": round(la, 4), "lg": round(lg, 4), "c": [list(p) for p in pts], "p": rec_props(d, r)}
+            if key == "jtr":
+                rec["g"] = clean(r.get("location_gardu") or r.get("location"))
+            recs.append(rec)
         out["garis"][key] = recs
         out["jenis"][key] = {"label": d["label"], "geom": "line", "fields": [fd[1] for fd in d["fields"]]}
-        print(f"  {d['label']:<34} {len(recs):>6}" + (f"  (tersusun dari tiang: {sum(1 for r in recs if len(r['c']) > 1)})" if key == "jtm" else ""))
+        drawn = sum(1 for r in recs if len(r["c"]) > 1)
+        print(f"  {d['label']:<34} {len(recs):>6}" + (f"  (tergambar di peta: {drawn})" if key in ("jtm", "jtr") else ""))
 
     # ringkas: tiang belum bernomor aset, per penyulang (satu baris per penyulang)
-    nob = collections.Counter((t["s"], t["f"]) for t in out["aset"]["tiang"] if t["an"] in ("ASET BARU", ""))
-    for (s, f), n in sorted(nob.items()):
-        qa_add("Nomor aset tiang belum terbit", "Tiang TM", f"{n} tiang", "ASSETNUM = ASET BARU", s, f)
-    for t in out["aset"]["tiang"]:  # buang kolom bantu agar data.js ringkas
-        t.pop("m"); t.pop("an"); t.pop("seg")
-        t["y"] = round(t["y"], 5) if t["y"] is not None else None
-        t["x"] = round(t["x"], 5) if t["x"] is not None else None
+    for key in TIANG_KEYS:
+        lab = POINTS[key]["label"]
+        nob = collections.Counter((t["s"], t["f"]) for t in out["aset"][key] if t["an"] in ("ASET BARU", ""))
+        for (s, f), n in sorted(nob.items()):
+            qa_add("Nomor aset tiang belum terbit", lab, f"{n} tiang", "ASSETNUM = ASET BARU", s, f)
+        for t in out["aset"][key]:  # buang kolom bantu agar data.js ringkas
+            t.pop("m"); t.pop("an"); t.pop("seg")
+            t["y"] = round(t["y"], 5) if t["y"] is not None else None
+            t["x"] = round(t["x"], 5) if t["x"] is not None else None
 
     # ---- Lisdes: sistem isolated berdiri sendiri (tidak dihubungkan ke jaringan JTM)
     lis_recs = []
@@ -316,7 +366,7 @@ def main():
             "y": round(la, 6) if ok else None, "x": round(lo, 6) if ok else None,
             "kva": num(r.get("kapasitas_trafo")),
             "p": [clean(r.get("formattedaddress")), clean(r.get("kapasitas_trafo")), clean(r.get("voltage_level")),
-                  xdate(r.get("installdate")), clean(r.get("merk_trafo")), clean(r.get("city")), clean(r.get("owner_aset"))],
+                  clean(r.get("installdate")), clean(r.get("merk_trafo")), clean(r.get("city")), clean(r.get("owner_aset"))],
         })
     lis_recs.sort(key=lambda r: r["n"])
     out["aset"]["lisdes"] = lis_recs
@@ -336,7 +386,7 @@ def main():
     penyulang = [{"nama": f, "s": s, "sumber": sorted(feeder_src.get(f, []))} for f, s in sorted(fset.items())
                  if not f.startswith("FEEDER COUPLING")]
 
-    # ---- sistem (+ kabupaten dari tiang)
+    # ---- sistem (+ kabupaten dari tiang TM)
     kab = collections.defaultdict(collections.Counter)
     for t in out["aset"]["tiang"]:
         if t["p"][3]:
@@ -363,11 +413,14 @@ def main():
 
     # ---- ringkasan konsol
     print("\nRekap per sistem:")
-    print(f"  {'Sistem':<20}{'Penyulang':>10}{'JTM kms':>10}{'Gardu':>8}{'Trafo':>8}{'kVA':>9}{'Tiang':>8}")
+    print(f"  {'Sistem':<20}{'Penyulang':>10}{'JTM kms':>10}{'JTR kms':>10}{'Gardu':>8}{'Trafo':>8}{'kVA':>9}{'Tiang TM':>10}{'Tiang TR':>10}")
     for s in sistem:
-        f = lambda k: [r for r in (out["aset"].get(k) or out["garis"].get(k)) if r["s"] == s["id"]]
+        f = lambda k: [r for r in (out["aset"].get(k) or out["garis"].get(k) or []) if r["s"] == s["id"]]
         print(f"  {s['singkat']:<20}{sum(1 for p in penyulang if p['s'] == s['id']):>10}{sum(r['la'] for r in f('jtm')):>10.2f}"
-              f"{len(f('gardu')):>8}{len(f('trafo')):>8}{sum(r['kva'] or 0 for r in f('trafo')):>9.0f}{len(f('tiang')):>8}")
+              f"{sum(r['la'] for r in f('jtr')):>10.2f}{len(f('gardu')):>8}{len(f('trafo')):>8}{sum(r['kva'] or 0 for r in f('trafo')):>9.0f}"
+              f"{len(f('tiang')):>10}{len(f('tiangtr')):>10}")
+    tb = [t["bbn"] for t in out["aset"]["trafo"] if t["bbn"] is not None]
+    print(f"\nPembebanan trafo: {len(tb)} berdata · >80%: {sum(1 for v in tb if v > 80)} · >100%: {sum(1 for v in tb if v > 100)}")
     print("\nLisdes:")
     for r in lis_recs:
         print(f"  {r['n']:<22} {r['kva'] or 0:>5.0f} kVA  beroperasi {r['p'][3] or '-'}")

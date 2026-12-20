@@ -13,7 +13,6 @@
   <script>try{const t=new URLSearchParams(location.search).get("theme")||localStorage.getItem("dij-theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
 </head>
 <body>
-<div class="routebar" id="routebar" aria-hidden="true"></div>
 <div class="shell">
   <!-- ============ SIDEBAR ============ -->
   <aside class="side">
@@ -78,9 +77,6 @@
         <!-- Kartu lisdes (halaman Lisdes) -->
         <section class="lisgrid" id="lisGrid" data-page="lisdes"></section>
 
-        <!-- Sub-halaman satu lisdes -->
-        <section class="lisone" id="lisDetail" data-page="lisone"></section>
-
         <section class="card mapcard reveal">
           <div class="sechead">
             <div class="sectitle"><span class="sicon">🗺️</span><div><h3>Peta jaringan</h3><p id="mapSub">klik aset untuk detail</p></div></div>
@@ -89,7 +85,7 @@
             <div id="map"></div>
             <div class="search">
               <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
-              <input id="q" type="search" placeholder="Cari gardu, LBS, CO, tiang, lisdes…" autocomplete="off">
+              <input id="q" type="search" placeholder="Cari gardu, LBS, CO, tiang TM/TR, lisdes…" autocomplete="off">
               <ul id="qres" class="qres" hidden></ul>
             </div>
             <aside class="mappanel" id="mappanel">
@@ -109,6 +105,8 @@
           <div class="card reveal"><div class="sectitle"><span class="sicon">⚡</span><div><h3>Kapasitas trafo per penyulang</h3><p>kVA terpasang (tanpa lisdes)</p></div></div><div class="chartbox" id="boxKvaF"><canvas id="cKvaF"></canvas></div></div>
           <div class="card reveal"><div class="sectitle"><span class="sicon">🎛️</span><div><h3>Peralatan switching per penyulang</h3><p id="swNote">unit per penyulang</p></div></div><div class="chartbox" id="boxSw"><canvas id="cSw"></canvas></div></div>
           <div class="card reveal"><div class="sectitle"><span class="sicon">🔌</span><div><h3>Trafo menurut kapasitas</h3><p>jumlah unit per ukuran kVA</p></div></div><div class="chartbox"><canvas id="cKva"></canvas></div></div>
+          <div class="card reveal" id="cardJtr"><div class="sectitle"><span class="sicon">🏘️</span><div><h3>Panjang JTR per penyulang</h3><p>kms jaringan tegangan rendah, dari atribut PANJANG_HANTARAN</p></div></div><div class="chartbox" id="boxJtr"><canvas id="cJtr"></canvas></div></div>
+          <div class="card reveal" id="cardBeban"><div class="sectitle"><span class="sicon">🌡️</span><div><h3>Pembebanan trafo</h3><p id="bebanNote">jumlah trafo per kelas beban</p></div></div><div class="chartbox"><canvas id="cBeban"></canvas></div></div>
         </section>
 
         <section class="card reveal" data-page="grid">

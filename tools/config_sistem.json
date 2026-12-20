@@ -1,6 +1,6 @@
 {
-  "_petunjuk": "Pemetaan aset datagis2.xls ke sistem kelistrikan. Urutan aturan: (1) nama PENYULANG di daftar 'penyulang' -> sistem tsb; (2) penyulang yang tidak terdaftar -> sistem pembangkit sumbernya (dibaca dari sheet MVCELL_GI_KIT); (3) selain itu 'Belum terpetakan'. Pembangkit (sheet GARDU_INDUK) dipetakan lewat nama di 'pembangkit'. Trafo yang DESCRIPTION-nya memuat 'penanda' lisdes dijadikan Listrik Desa. Setelah mengubah file ini jalankan: python tools/build_data.py",
-  "sumber": "datagis2.xls",
+  "_petunjuk": "Pemetaan aset data induk jaringan (lihat 'sumber') ke sistem kelistrikan. Urutan aturan: (1) nama PENYULANG di daftar 'penyulang' -> sistem tsb; (2) penyulang yang tidak terdaftar -> sistem pembangkit sumbernya (dibaca dari sheet MVCELL_GI_KIT); (3) selain itu 'Belum terpetakan'. Pembangkit (sheet GARDU_INDUK) dipetakan lewat nama di 'pembangkit'. Trafo yang DESCRIPTION-nya memuat 'penanda' lisdes dijadikan Listrik Desa. Setelah mengubah file ini jalankan: python tools/build_data.py",
+  "sumber": "data_sumber/DIJ_UP3_Nabire.xlsx",
   "alias_penyulang": {
     "FEERDER MERBAU": "FEEDER MERBAU"
   },

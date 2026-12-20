@@ -1,5 +1,5 @@
 /* Dashboard Data Induk Jaringan — PLN UP3 Nabire
-   Data: window.DIJ (dashboard/data/data.js, dihasilkan oleh tools/build_data.py dari datagis2.xls) */
+   Data: window.DIJ (dashboard/data/data.js, dihasilkan oleh tools/build_data.py dari data_sumber/) */
 (() => {
   "use strict";
   const D = window.DIJ;
@@ -40,13 +40,16 @@
     kit: { label: "Pembangkit", color: "#0b2545", on: true },
     lisdes: { label: "Lisdes", color: LIS.warna, on: true },
     gardu: { color: "#f47230", r: 5.5, on: true },
+    gh: { color: "#0b2545", r: 6.5, on: true },
     lbs: { color: "#008a17", r: 5.5, on: true },
     dsw: { color: "#00b894", r: 5.5, on: true },
     co: { color: "#ee7fac", r: 4.5, on: true },
     jointing: { color: "#475569", r: 4.5, on: false },
     tiang: { color: "#64748b", r: 2.2, on: false },
+    tiangtr: { color: "#94a3b8", r: 1.8, on: false },
   };
-  const ORDER_LAYERS = ["kit", "lisdes", "gardu", "lbs", "dsw", "co", "jointing", "tiang", "jtm"];
+  const LINE_KEYS = ["jtm", "jtr"];
+  const ORDER_LAYERS = ["kit", "lisdes", "gh", "gardu", "lbs", "dsw", "co", "jointing", "tiang", "tiangtr", "jtm", "jtr"];
   const NO_GEOM = ["mvcable", "stltm", "lvcable"];
 
   const trafoByG = groupBy(D.aset.trafo || [], "g");
@@ -55,7 +58,7 @@
   // ---------------------------------------------------------------- state
   let pendingFeeder = ""; // penyulang yang dipilih dari halaman Keseluruhan, diterapkan setelah pindah halaman
   const st = { sys: "all", feeder: "", tab: "gardu", tq: "", page: 0, sort: null, qa: "", layerOn: {}, hidden: new Set() };
-  ORDER_LAYERS.forEach((k) => (st.layerOn[k] = k === "jtm" ? true : POINT_STYLE[k].on));
+  ORDER_LAYERS.forEach((k) => (st.layerOn[k] = LINE_KEYS.includes(k) ? true : POINT_STYLE[k].on));
 
   const isLis = () => st.sys === LIS.id;
   const inSys = (r) => st.sys === "all" || r.s === st.sys;
@@ -145,7 +148,7 @@
     if (key === "gardu") {
       const ts = trafoByG[r.n] || [];
       if (ts.length) h += `<div class="sec">Trafo · ${nf(sum(ts, "kva"))} kVA</div>`;
-      ts.forEach((t) => (h += `<div class="sub">${esc(t.n)}</div>${propTable("trafo", t)}`));
+      ts.forEach((t) => (h += `<div class="sub">${esc(t.n)}${t.bbn != null ? ` <span class="bbn ${t.bbn > 80 ? "hi" : t.bbn > 60 ? "mid" : ""}">${nf(t.bbn, 1)}%</span>` : ""}</div>${propTable("trafo", t)}`));
       (phbByG[r.n] || []).forEach((t) => (h += `<div class="sec">${esc(t.n)}</div>${propTable("phbtr", t)}`));
     }
     if (key === "kit" && r.out?.length) h += `<div class="sec">Penyulang keluar</div><div>${esc(r.out.map(short).join(", "))}</div>`;
@@ -153,9 +156,11 @@
     return h + `<div class="muted small" style="margin-top:6px">${r.y}, ${r.x} · <a target="_blank" rel="noopener" href="https://www.google.com/maps?q=${r.y},${r.x}">Google Maps</a></div></div>`;
   }
   function popupLine(key, r) {
+    const geo = key === "jtm" ? `<tr><td>Panjang rangkaian tiang</td><td>${nf(r.lg, 3)} km</td></tr>` : "";
     return `<div class="pop"><h4>${esc(r.n)}</h4>${tagOf(key, r)}
-      <table><tr><td>Panjang (atribut)</td><td>${nf(r.la, 3)} km</td></tr><tr><td>Panjang rangkaian tiang</td><td>${nf(r.lg, 3)} km</td></tr></table>${propTable(key, r)}</div>`;
+      <table><tr><td>Panjang (atribut)</td><td>${nf(r.la, r.la < 1 ? 3 : 2)} km</td></tr>${geo}</table>${propTable(key, r)}</div>`;
   }
+  const LINE_OP = { jtm: 0.9, jtr: 0.75 };
   const lineStyle = (r) => (st.sys === "all" ? { color: sysColor(r.s), dash: null } : fstyle(r.f));
   const pulseIcon = (cls, color, size) => L.divIcon({ className: "pm-wrap", iconSize: [size, size], html: `<span class="pm ${cls}" style="--c:${color}"><i></i></span>` });
 
@@ -163,12 +168,13 @@
     const g = groups[key];
     g.clearLayers();
     built[key] = true;
-    if (key === "jtm") {
-      const w = st.sys === "all" ? 2.5 : 3;
-      for (const r of scoped("jtm")) {
+    if (LINE_KEYS.includes(key)) {
+      // JTR lebih tipis dari JTM agar hierarki jaringan tetap terbaca
+      const w = key === "jtr" ? 1.4 : st.sys === "all" ? 2.5 : 3;
+      for (const r of scoped(key)) {
         if (r.c.length < 2) continue;
         const s = lineStyle(r);
-        const ln = L.polyline(r.c, { renderer: canvas, color: s.color, weight: w, dashArray: s.dash, opacity: 0.9 }).bindPopup(() => popupLine("jtm", r), { maxWidth: 360 });
+        const ln = L.polyline(r.c, { renderer: canvas, color: s.color, weight: w, dashArray: s.dash, opacity: LINE_OP[key] }).bindPopup(() => popupLine(key, r), { maxWidth: 360 });
         ln._f = r.f;
         ln.on("mouseover", () => ln.setStyle({ weight: w + 3 })).on("mouseout", () => ln.setStyle({ weight: w }));
         g.addLayer(ln); markerOf.set(r, ln);
@@ -203,7 +209,7 @@
     if (isLis()) D.aset.lisdes.forEach((r) => { if (r.y != null) b.extend([r.y, r.x]); });
     else {
       scoped("jtm").forEach((r) => r.c.length > 1 && b.extend(r.c));
-      [...scoped("kit"), ...scoped("gardu")].forEach((r) => r.y != null && b.extend([r.y, r.x]));
+      [...scoped("kit"), ...scoped("gardu"), ...scoped("gh")].forEach((r) => r.y != null && b.extend([r.y, r.x]));
     }
     const closed = $("#mappanel").classList.contains("closed");
     if (fit && b.isValid()) map.fitBounds(b, { paddingTopLeft: [30, 70], paddingBottomRight: [closed ? 30 : 320, 30], maxZoom: 16 });
@@ -214,7 +220,7 @@
       const g = groups[k];
       if (st.layerOn[k]) { if (!built[k]) fillGroup(k); if (!map.hasLayer(g)) g.addTo(map); } else map.removeLayer(g);
     }
-    groups.jtm.eachLayer((l) => l.setStyle({ opacity: st.hidden.has(l._f) ? 0 : 0.9 }));
+    LINE_KEYS.forEach((k) => groups[k].eachLayer((l) => l.setStyle({ opacity: st.hidden.has(l._f) ? 0 : LINE_OP[k] })));
   }
 
   function renderLayerPanel() {
@@ -222,11 +228,11 @@
       const n = scoped(k).length;
       if (!n && (k !== "jtm" || isLis())) return "";
       const ps = POINT_STYLE[k];
-      const sw = k === "jtm"
-        ? `<span class="ln" style="border-image:linear-gradient(90deg,${(st.sys === "all" ? SYS.map((s) => s.warna) : PAL.slice(0, 4)).join(",")}) 1"></span>`
+      const sw = LINE_KEYS.includes(k)
+        ? `<span class="ln ${k}" style="border-image:linear-gradient(90deg,${(st.sys === "all" ? SYS.map((s) => s.warna) : PAL.slice(0, 4)).join(",")}) 1"></span>`
         : `<span class="sw ${k === "kit" ? "sq" : ""}" style="background:${k === "kit" ? "#facc15" : ps.color}"></span>`;
       return `<label class="layer"><input type="checkbox" data-layer="${k}" ${st.layerOn[k] ? "checked" : ""}>${sw}<span>${esc(ps?.label || D.jenis[k].label)}</span><span class="n">${nf(n)}</span></label>`;
-    }).join("") + `<p class="note">Tiang mati secara bawaan agar peta ringan. Jalur JTM disusun dari urutan tiang. Kabel TM/TR &amp; STLTM tidak berkoordinat di ${esc(D.meta.sumber)}, jadi hanya tampil di tabel.</p>`;
+    }).join("") + `<p class="note">Tiang mati secara bawaan agar peta ringan. Jalur JTM disusun dari urutan tiang TM; jalur JTR dari tiang TR (VERTEX). Kabel TM/TR &amp; STLTM tidak berkoordinat, jadi hanya tampil di tabel.</p>`;
     $$("#layers input").forEach((i) => i.addEventListener("change", () => { st.layerOn[i.dataset.layer] = i.checked; applyLayerVisibility(); }));
 
     // legenda: sistem (Keseluruhan), lisdes, atau penyulang
@@ -260,7 +266,7 @@
   }
 
   // ---------------------------------------------------------------- pencarian peta
-  const SEARCH_KEYS = ["kit", "lisdes", "gardu", "lbs", "dsw", "co", "tiang"];
+  const SEARCH_KEYS = ["kit", "lisdes", "gh", "gardu", "lbs", "dsw", "co", "tiang", "tiangtr"];
   $("#q").addEventListener("input", () => {
     const q = $("#q").value.trim().toUpperCase();
     const ul = $("#qres");
@@ -306,6 +312,7 @@
     bulb: '<svg viewBox="0 0 24 24"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2V17h5v-1.1c0-.8.4-1.5 1-2A6 6 0 0 0 12 3z"/></svg>',
     pin: '<svg viewBox="0 0 24 24"><path d="M12 22s7-6.3 7-12a7 7 0 0 0-14 0c0 5.7 7 12 7 12z"/><circle cx="12" cy="10" r="2.5"/></svg>',
     ruler: '<svg viewBox="0 0 24 24"><path d="M3 17 17 3l4 4L7 21z"/><path d="M7 13l2 2M10 10l2 2M13 7l2 2"/></svg>',
+    gauge: '<svg viewBox="0 0 24 24"><path d="M4 18a8 8 0 1 1 16 0"/><path d="M12 18l4-6"/><circle cx="12" cy="18" r="1.4"/></svg>',
     cal: '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>',
   };
 
@@ -323,7 +330,9 @@
         ["Terbaru beroperasi", +(yrs.at(-1) || "0").slice(0, 4), 0, "", yrs.length ? `sejak ${yrs[0].slice(0, 4)} (paling awal)` : "", "cal", 1, C[2]],
       ];
     }
-    const g = scoped("gardu"), t = scoped("trafo"), jtm = scoped("jtm"), mv = scoped("mvcable"), lv = scoped("lvcable"), kit = scoped("kit");
+    const g = scoped("gardu"), t = scoped("trafo"), jtm = scoped("jtm"), jtr = scoped("jtr"), mv = scoped("mvcable"), lv = scoped("lvcable"), kit = scoped("kit");
+    const nTm = scoped("tiang").length, nTr = scoped("tiangtr").length;
+    const tb = t.filter((r) => r.bbn != null), tbHi = tb.filter((r) => r.bbn > 80).length;
     const share = (v, key, f) => { const tot = f ? sum(all(key), f) : all(key).length; return tot ? v / tot : 0; };
     const nFeed = st.feeder ? 1 : feedersInSys().length;
     const lbs = scoped("lbs").length + scoped("dsw").length;
@@ -331,9 +340,11 @@
       ["Penyulang", nFeed, 0, "", st.feeder ? short(st.feeder) : "penyulang 20 kV", "bolt", nFeed / Math.max(1, D.penyulang.length), C[0]],
       ["Pembangkit", kit.length, 0, "unit", kit.map((r) => r.n.replace(/^(PLTD|PLTMG)\s+/, "")).slice(0, 4).join(" · "), "factory", share(kit.length, "kit"), C[6]],
       ["Panjang JTM", sum(jtm, "la"), 2, "kms", `${nf(jtm.length)} segmen`, "wave", share(sum(jtm, "la"), "jtm", "la"), C[2]],
-      ["Tiang TM", scoped("tiang").length, 0, "batang", "", "pole", share(scoped("tiang").length, "tiang"), C[5]],
+      ["Panjang JTR", sum(jtr, "la"), 2, "kms", jtr.length ? `${nf(jtr.length)} segmen · ${nf(new Set(jtr.map((r) => r.g)).size)} gardu` : "belum ada data JTR", "wave", share(sum(jtr, "la"), "jtr", "la"), C[7]],
+      ["Tiang", nTm + nTr, 0, "batang", `${nf(nTm)} tiang TM · ${nTr ? nf(nTr) + " tiang TR" : "tiang TR belum ada"}`, "pole", (nTm + nTr) / Math.max(1, all("tiang").length + all("tiangtr").length), C[5]],
       ["Gardu distribusi", g.length, 0, "unit", "", "home", share(g.length, "gardu"), C[1]],
       ["Trafo distribusi", t.length, 0, "unit", `${nf(sum(t, "kva"))} kVA terpasang`, "trafo", share(t.length, "trafo"), C[3]],
+      ["Trafo beban > 80%", tbHi, 0, "unit", tb.length ? `dari ${nf(tb.length)} trafo berdata beban · rata² ${nf(sum(tb, "bbn") / tb.length, 1)}%` : "belum ada data beban", "gauge", tb.length ? tbHi / tb.length : 0, C[7]],
       ["LBS / Recloser", lbs, 0, "unit", `${nf(scoped("dsw").length)} LBS 3-way`, "switch", lbs / Math.max(1, D.aset.lbs.length + D.aset.dsw.length), C[5]],
       ["CO / DS", scoped("co").length, 0, "unit", "switching manual", "fuse", share(scoped("co").length, "co"), C[4]],
       ["Kabel TM", sum(mv, "la"), 2, "kms", `${nf(mv.length)} ruas SKTM`, "cable", share(sum(mv, "la"), "mvcable", "la"), C[0]],
@@ -463,7 +474,7 @@
   }
   function renderCharts() {
     const fs = feedersInSys().filter((p) => !st.feeder || p.nama === st.feeder);
-    const jtm = groupBy(scoped("jtm"), "f"), tr = groupBy(scoped("trafo"), "f");
+    const jtm = groupBy(scoped("jtm"), "f"), jtr = groupBy(scoped("jtr"), "f"), tr = groupBy(scoped("trafo"), "f");
     const colorBy = (p) => (st.sys === "all" ? sysColor(p.s) : null);
     const hbar = (id, box, rows, unit, d) => {
       $(box).style.height = Math.max(240, rows.length * 24 + 40) + "px";
@@ -472,6 +483,11 @@
     hbar("cJtm", "#boxJtm", fs.map((p) => [short(p.nama), +sum(jtm[p.nama] || [], "la").toFixed(2), colorBy(p)]).sort((a, b) => b[1] - a[1]), "kms", 2);
     hbar("cKvaF", "#boxKvaF", fs.map((p) => [short(p.nama), sum(tr[p.nama] || [], "kva"), colorBy(p)]).filter((r) => r[1] > 0).sort((a, b) => b[1] - a[1]), "kVA", 0);
     $("#jtmNote").textContent = st.sys === "all" ? "kms, warna = sistem" : "kms, dari atribut PANJANG_HANTARAN";
+    const jtrRows = fs.map((p) => [short(p.nama), +sum(jtr[p.nama] || [], "la").toFixed(2), colorBy(p)]).filter((r) => r[1] > 0).sort((a, b) => b[1] - a[1]);
+    $("#cardJtr").hidden = !jtrRows.length;
+    $("#cardBeban").classList.toggle("wide", !jtrRows.length);
+    if (jtrRows.length) hbar("cJtr", "#boxJtr", jtrRows, "kms", 2);
+    renderBebanChart();
 
     renderSwChart(fs);
 
@@ -479,6 +495,17 @@
     scoped("trafo").forEach((r) => { const k = r.kva != null ? nf(r.kva) : "?"; kv[k] = (kv[k] || 0) + 1; });
     const ks = Object.keys(kv).sort((a, b) => (parseFloat(a.replace(/\./g, "")) || 0) - (parseFloat(b.replace(/\./g, "")) || 0));
     barChart("cKva", ks.map((k) => k + " kVA"), ks.map((k) => kv[k]), { horizontal: false, unit: "trafo" });
+  }
+
+  // Sebaran pembebanan trafo (PEMBEBANANTRAFO = beban median / kapasitas)
+  const BEBAN_KELAS = [["< 40%", 0, 40, "#00a383"], ["40–60%", 40, 60, "#5bb85c"], ["60–80%", 60, 80, "#f2a600"], ["80–100%", 80, 100, "#f47230"], ["> 100%", 100, Infinity, "#e5484d"]];
+  function renderBebanChart() {
+    const t = scoped("trafo"), ada = t.filter((r) => r.bbn != null);
+    const n = BEBAN_KELAS.map(([, lo, hi]) => ada.filter((r) => r.bbn >= lo && r.bbn < hi).length);
+    const labels = BEBAN_KELAS.map((k) => k[0]), colors = BEBAN_KELAS.map((k) => k[3]);
+    if (t.length > ada.length) { labels.push("Tanpa data"); n.push(t.length - ada.length); colors.push(cssVar("--text3") || "#94a3b8"); }
+    $("#bebanNote").textContent = ada.length ? `jumlah trafo per kelas beban · rata² ${nf(sum(ada, "bbn") / ada.length, 1)}% dari ${nf(ada.length)} trafo berdata` : "belum ada data beban trafo di sistem ini";
+    barChart("cBeban", labels, n, { horizontal: false, unit: "trafo", colors });
   }
 
   // Peralatan switching & proteksi per penyulang (batang bertumpuk)
@@ -509,23 +536,24 @@
   function feederRows() {
     const fs = feedersInSys().filter((p) => !st.feeder || p.nama === st.feeder);
     const by = (key) => groupBy(all(key).filter(inSys), "f");
-    const j = by("jtm"), mv = by("mvcable"), g = by("gardu"), t = by("trafo"), ti = by("tiang"), l = by("lbs"), ds = by("dsw"), c = by("co");
+    const j = by("jtm"), jr = by("jtr"), mv = by("mvcable"), g = by("gardu"), t = by("trafo"), ti = by("tiang"), tr = by("tiangtr"), l = by("lbs"), ds = by("dsw"), c = by("co");
     return fs.map((p) => {
       const f = p.nama;
-      return [short(f), sysName(p.s), p.sumber.join(", ") || "-", +sum(j[f] || [], "la").toFixed(3), +sum(j[f] || [], "lg").toFixed(3),
-        +sum(mv[f] || [], "la").toFixed(3), (g[f] || []).length, (t[f] || []).length, sum(t[f] || [], "kva"),
-        (ti[f] || []).length, (l[f] || []).length + (ds[f] || []).length, (c[f] || []).length, f, p.s];
+      const row = [short(f), sysName(p.s), p.sumber.join(", ") || "-", +sum(j[f] || [], "la").toFixed(3), +sum(j[f] || [], "lg").toFixed(3),
+        +sum(jr[f] || [], "la").toFixed(3), +sum(mv[f] || [], "la").toFixed(3), (g[f] || []).length, (t[f] || []).length, sum(t[f] || [], "kva"),
+        (ti[f] || []).length, (tr[f] || []).length, (l[f] || []).length + (ds[f] || []).length, (c[f] || []).length];
+      return Object.assign(row, { f, s: p.s });
     });
   }
-  const FEEDER_COLS = ["Penyulang", "Sistem", "Sumber (pembangkit)", "JTM atribut (kms)", "JTM rangkaian tiang (km)", "Kabel TM (kms)", "Gardu", "Trafo", "kVA", "Tiang", "LBS", "CO/DS"];
+  const FEEDER_COLS = ["Penyulang", "Sistem", "Sumber (pembangkit)", "JTM atribut (kms)", "JTM rangkaian tiang (km)", "JTR (kms)", "Kabel TM (kms)", "Gardu", "Trafo", "kVA", "Tiang TM", "Tiang TR", "LBS", "CO/DS"];
   function renderFeederTable() {
     const rows = feederRows();
-    const dec = [null, null, null, 2, 2, 2, 0, 0, 0, 0, 0, 0];
+    const dec = [null, null, null, 2, 2, 2, 2, 0, 0, 0, 0, 0, 0, 0];
     const tot = FEEDER_COLS.map((_, i) => (dec[i] == null ? "" : sum(rows, (r) => r[i] || 0)));
     tot[0] = "Total";
-    const sw = (r) => { const s = st.sys === "all" ? { color: sysColor(r[13]) } : fstyle(r[12]); return `<svg width="18" height="8"><line x1="1" y1="4" x2="17" y2="4" stroke="${s.color}" stroke-width="3" ${s.dash ? 'stroke-dasharray="4 3"' : ""}/></svg> `; };
+    const sw = (r) => { const s = st.sys === "all" ? { color: sysColor(r.s) } : fstyle(r.f); return `<svg width="18" height="8"><line x1="1" y1="4" x2="17" y2="4" stroke="${s.color}" stroke-width="3" ${s.dash ? 'stroke-dasharray="4 3"' : ""}/></svg> `; };
     $("#tFeeder").innerHTML = `<thead><tr>${FEEDER_COLS.map((c, i) => `<th class="${dec[i] != null ? "num" : ""}">${c}</th>`).join("")}</tr></thead>
-      <tbody>${rows.map((r) => `<tr class="click" data-f="${esc(r[12])}">${r.slice(0, 12).map((v, i) => `<td class="${dec[i] != null ? "num" : ""}">${dec[i] != null ? nf(v, dec[i]) : i === 1 ? `<span class="pill" style="--c:${sysColor(r[13])}">${esc(v)}</span>` : `${i === 0 ? sw(r) : ""}${esc(v)}`}</td>`).join("")}</tr>`).join("")}</tbody>
+      <tbody>${rows.map((r) => `<tr class="click" data-f="${esc(r.f)}">${r.map((v, i) => `<td class="${dec[i] != null ? "num" : ""}">${dec[i] != null ? nf(v, dec[i]) : i === 1 ? `<span class="pill" style="--c:${sysColor(r.s)}">${esc(v)}</span>` : `${i === 0 ? sw(r) : ""}${esc(v)}`}</td>`).join("")}</tr>`).join("")}</tbody>
       <tfoot><tr>${tot.map((v, i) => `<td class="${dec[i] != null ? "num" : ""}">${typeof v === "number" ? nf(v, dec[i]) : esc(v)}</td>`).join("")}</tr></tfoot>`;
     $$("#tFeeder tbody tr").forEach((tr) => tr.addEventListener("click", () => {
       const p = D.penyulang.find((x) => x.nama === tr.dataset.f);
@@ -534,7 +562,7 @@
   }
 
   // ---------------------------------------------------------------- tabel data aset
-  const ASET_TABS = ["gardu", "trafo", "phbtr", "jtm", "mvcable", "lbs", "dsw", "co", "tiang", "kit", "stltm", "lvcable", "jointing", "lisdes"];
+  const ASET_TABS = ["gardu", "trafo", "phbtr", "jtm", "jtr", "mvcable", "lvcable", "lbs", "dsw", "co", "tiang", "tiangtr", "gh", "kit", "stltm", "jointing", "lisdes"];
   const tabsForPage = () => (isLis() ? ["lisdes"] : ASET_TABS.filter((k) => k !== "lisdes" || st.sys === "all"));
   function asetColumns(key) {
     const j = D.jenis[key];
@@ -606,7 +634,7 @@
   }
   $$("[data-export]").forEach((b) => b.addEventListener("click", () => {
     const tag = `${st.sys}${st.feeder ? "_" + short(st.feeder).replace(/\W+/g, "_") : ""}`;
-    if (b.dataset.export === "feeder") downloadCsv(`ringkasan_penyulang_${tag}.csv`, FEEDER_COLS, feederRows().map((r) => r.slice(0, 12)));
+    if (b.dataset.export === "feeder") downloadCsv(`ringkasan_penyulang_${tag}.csv`, FEEDER_COLS, feederRows().map((r) => [...r]));
     if (b.dataset.export === "aset") { const cols = asetColumns(st.tab); downloadCsv(`aset_${st.tab}_${tag}.csv`, cols.map((c) => c[0]), asetRows().map((r) => cols.map((c) => c[1](r)))); }
     if (b.dataset.export === "qa") downloadCsv(`kualitas_data_${tag}.csv`, D.qa_kolom, qaScoped().filter((q) => !st.qa || q[0] === st.qa));
   }));
