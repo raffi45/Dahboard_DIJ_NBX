@@ -323,6 +323,6 @@ a.chip:hover{background:rgba(255,255,255,.18);transform:translateY(-1px)}
 /* tata letak lebar: 5 kartu sistem/lisdes sebaris, KPI 6 sebaris */
 .dist .track{flex:none}
 @media (min-width:1280px){
-  .sysgrid,.lisgrid{grid-template-columns:repeat(5,1fr)}
+  .sysgrid{grid-template-columns:repeat(4,1fr)}.lisgrid{grid-template-columns:repeat(5,1fr)}
   .kpis{grid-template-columns:repeat(6,1fr)}
 }

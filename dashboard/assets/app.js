@@ -24,7 +24,13 @@
 
   const SYS = D.sistem.filter((s) => s.id !== "lain");
   const LIS = D.lisdes;
-  const sysById = Object.fromEntries([...D.sistem, LIS].map((s) => [s.id, s]));
+  // Setiap lisdes adalah sistem isolated yang berdiri sendiri: masing-masing punya halaman #/lisdes-<desa>.
+  const lisName = (r) => r.n.replace(/^Lisdes /, "");
+  const LIS_PAGES = D.aset.lisdes.map((r) => {
+    r.s = "lisdes-" + lisName(r).toLowerCase().replace(/[^a-z0-9]+/g, "-");
+    return { id: r.s, nama: r.n, singkat: lisName(r), warna: LIS.warna, rec: r };
+  });
+  const sysById = Object.fromEntries([...D.sistem, ...LIS_PAGES].map((s) => [s.id, s]));
   const sysColor = (id) => (sysById[id] || {}).warna || "#64748b";
   const sysName = (id) => (sysById[id] || {}).singkat || id;
   const SYS_ICON = { all: "🌐", nabire: "🏙️", topo: "⛰️", enarotali: "🏞️", sugapa: "🌄", lisdes: "💡", lain: "❔" };
@@ -60,7 +66,9 @@
   const st = { sys: "all", feeder: "", tab: "gardu", tq: "", page: 0, sort: null, qa: "", layerOn: {}, hidden: new Set() };
   ORDER_LAYERS.forEach((k) => (st.layerOn[k] = LINE_KEYS.includes(k) ? true : POINT_STYLE[k].on));
 
-  const isLis = () => st.sys === LIS.id;
+  const isLisId = (id) => id.startsWith("lisdes-");
+  const isLis = () => isLisId(st.sys);
+  const curLis = () => (sysById[st.sys] || {}).rec;
   const inSys = (r) => st.sys === "all" || r.s === st.sys;
   const inScope = (r) => inSys(r) && (!st.feeder || r.f === st.feeder);
   const kitInScope = (r) => inSys(r) && (!st.feeder || (r.out || []).includes(st.feeder));
@@ -80,16 +88,17 @@
   const PAGES = [
     { id: "all", singkat: "Keseluruhan", nama: "Sistem Kelistrikan UP3 Nabire", grp: "Ringkasan" },
     ...SYS.map((s) => ({ ...s, grp: "Sistem isolated" })),
-    { ...LIS, grp: "Listrik desa" },
+    ...LIS_PAGES.map((s) => ({ ...s, grp: "Listrik desa (berdiri sendiri)" })),
   ];
-  const ROUTE_ALIAS = { deiyai: "enarotali" }; // tautan lama
+  const ROUTE_ALIAS = { deiyai: "enarotali", lisdes: "all" }; // tautan lama
   function renderNav() {
     let grp = "";
     $("#nav").innerHTML = PAGES.map((p) => {
       const n = p.id === "all" ? countSys("all") : countSys(p.id);
       const head = p.grp !== grp ? `<div class="sidelabel">${esc((grp = p.grp))}</div>` : "";
       const c = p.id === "all" ? "#22d3ee" : sysColor(p.id);
-      return `${head}<a href="#/${p.id}" data-id="${p.id}" style="--c:${c}"><span class="ic">${SYS_ICON[p.id] || "⚡"}</span><span class="nm">${esc(p.singkat)}</span><span class="cnt ${n ? "" : "zero"}">${n ? nf(n) : "kosong"}</span></a>`;
+      const cnt = p.rec ? `${nf(p.rec.kva)} kVA` : n ? nf(n) : "kosong";
+      return `${head}<a href="#/${p.id}" data-id="${p.id}" style="--c:${c}"><span class="ic">${p.rec ? SYS_ICON.lisdes : SYS_ICON[p.id] || "⚡"}</span><span class="nm">${esc(p.singkat)}</span><span class="cnt ${n ? "" : "zero"}">${cnt}</span></a>`;
     }).join("");
   }
   renderNav();
@@ -134,7 +143,7 @@
   L.control.scale({ imperial: false }).addTo(map);
 
   const groups = {};
-  [...ORDER_LAYERS, "ctx"].forEach((k) => (groups[k] = L.layerGroup()));
+  ORDER_LAYERS.forEach((k) => (groups[k] = L.layerGroup()));
   const built = {};
   const markerOf = new WeakMap();
 
@@ -152,7 +161,7 @@
       (phbByG[r.n] || []).forEach((t) => (h += `<div class="sec">${esc(t.n)}</div>${propTable("phbtr", t)}`));
     }
     if (key === "kit" && r.out?.length) h += `<div class="sec">Penyulang keluar</div><div>${esc(r.out.map(short).join(", "))}</div>`;
-    if (key === "lisdes") h += `<div class="sec">Status</div><div>Sistem isolated · berdiri sendiri, tidak terhubung jaringan JTM</div>`;
+    if (key === "lisdes") h += `<div class="sec">Status</div><div>Sistem isolated · berdiri sendiri, tidak terhubung jaringan JTM</div>${st.sys !== r.s ? `<div style="margin-top:4px"><a href="#/${r.s}">Buka halaman ${esc(lisName(r))} →</a></div>` : ""}`;
     return h + `<div class="muted small" style="margin-top:6px">${r.y}, ${r.x} · <a target="_blank" rel="noopener" href="https://www.google.com/maps?q=${r.y},${r.x}">Google Maps</a></div></div>`;
   }
   function popupLine(key, r) {
@@ -198,16 +207,17 @@
 
   function buildMap(fit = true) {
     Object.keys(groups).forEach((k) => { groups[k].clearLayers(); built[k] = false; });
-    // konteks: di halaman lisdes, seluruh JTM ditampilkan tipis abu-abu
-    if (isLis()) {
-      for (const r of D.garis.jtm) if (r.c.length > 1) groups.ctx.addLayer(L.polyline(r.c, { renderer: canvas, color: sysColor(r.s), weight: 2, opacity: 0.45, interactive: false }));
-      groups.ctx.addTo(map);
-    } else map.removeLayer(groups.ctx);
+    // halaman lisdes: hanya titik lisdes itu sendiri; tidak ada garis/jarak ke jaringan sistem lain
     applyLayerVisibility();
 
     const b = L.latLngBounds([]);
-    if (isLis()) D.aset.lisdes.forEach((r) => { if (r.y != null) b.extend([r.y, r.x]); });
-    else {
+    const one = isLis() ? curLis() : null;
+    if (one) {
+      setTimeout(() => map.invalidateSize(), 60);
+      if (fit && one.y != null) map.setView([one.y, one.x], 15);
+      return;
+    }
+    {
       scoped("jtm").forEach((r) => r.c.length > 1 && b.extend(r.c));
       [...scoped("kit"), ...scoped("gardu"), ...scoped("gh")].forEach((r) => r.y != null && b.extend([r.y, r.x]));
     }
@@ -232,21 +242,21 @@
         ? `<span class="ln ${k}" style="border-image:linear-gradient(90deg,${(st.sys === "all" ? SYS.map((s) => s.warna) : PAL.slice(0, 4)).join(",")}) 1"></span>`
         : `<span class="sw ${k === "kit" ? "sq" : ""}" style="background:${k === "kit" ? "#facc15" : ps.color}"></span>`;
       return `<label class="layer"><input type="checkbox" data-layer="${k}" ${st.layerOn[k] ? "checked" : ""}>${sw}<span>${esc(ps?.label || D.jenis[k].label)}</span><span class="n">${nf(n)}</span></label>`;
-    }).join("") + `<p class="note">Tiang mati secara bawaan agar peta ringan. Jalur JTM disusun dari urutan tiang TM; jalur JTR dari tiang TR (VERTEX). Kabel TM/TR &amp; STLTM tidak berkoordinat, jadi hanya tampil di tabel.</p>`;
+    }).join("") + (isLis() ? `<p class="note">Lisdes adalah sistem isolated tersendiri: hanya lokasi trafonya yang ditampilkan, tanpa garis ke jaringan lain.</p>` : `<p class="note">Tiang mati secara bawaan agar peta ringan. Jalur JTM disusun dari urutan tiang TM; jalur JTR dari tiang TR (VERTEX). Kabel TM/TR &amp; STLTM tidak berkoordinat, jadi hanya tampil di tabel.</p>`);
     $$("#layers input").forEach((i) => i.addEventListener("change", () => { st.layerOn[i.dataset.layer] = i.checked; applyLayerVisibility(); }));
 
     // legenda: sistem (Keseluruhan), lisdes, atau penyulang
     if (st.sys === "all") {
       $("#legendTitle").innerHTML = `Sistem <span>klik untuk membuka halaman sistem</span>`;
       $("#legend").innerHTML = SYS.map((s) => `<div class="item" data-s="${s.id}"><span class="dot" style="background:${s.warna}"></span><span>${esc(s.singkat)}</span><span class="n">${nf(sum(ofSys("jtm", s.id), "la"), 1)} kms</span></div>`).join("")
-        + `<div class="item" data-s="${LIS.id}"><span class="dot" style="background:${LIS.warna}"></span><span>${esc(LIS.singkat)}</span><span class="n">${nf(D.aset.lisdes.length)} lokasi</span></div>`;
+        + LIS_PAGES.map((s) => `<div class="item" data-s="${s.id}"><span class="dot" style="background:${LIS.warna}"></span><span>${esc(LIS.singkat)} ${esc(s.singkat)}</span><span class="n">${nf(s.rec.kva)} kVA</span></div>`).join("");
       $$("#legend .item").forEach((el) => el.addEventListener("click", () => (location.hash = "#/" + el.dataset.s)));
       return;
     }
     if (isLis()) {
-      $("#legendTitle").innerHTML = `Lokasi lisdes <span>klik untuk memperbesar</span>`;
-      $("#legend").innerHTML = D.aset.lisdes.map((r, i) => `<div class="item" data-i="${i}"><span class="dot" style="background:${LIS.warna}"></span><span>${esc(r.n.replace(/^Lisdes /, ""))}</span><span class="n">${nf(r.kva)} kVA</span></div>`).join("");
-      $$("#legend .item").forEach((el) => el.addEventListener("click", () => focusRecord("lisdes", D.aset.lisdes[+el.dataset.i])));
+      $("#legendTitle").innerHTML = `Lisdes lain <span>masing-masing sistem tersendiri · klik untuk membuka</span>`;
+      $("#legend").innerHTML = LIS_PAGES.map((s) => `<div class="item ${s.id === st.sys ? "on" : ""}" data-s="${s.id}"><span class="dot" style="background:${LIS.warna}"></span><span>${esc(s.singkat)}</span><span class="n">${nf(s.rec.kva)} kVA</span></div>`).join("");
+      $$("#legend .item").forEach((el) => el.addEventListener("click", () => (el.dataset.s === st.sys ? focusRecord("lisdes", curLis()) : (location.hash = "#/" + el.dataset.s))));
       return;
     }
     $("#legendTitle").innerHTML = `Penyulang JTM <span>klik = fokus · Alt+klik = sembunyikan</span>`;
@@ -319,15 +329,13 @@
   function kpiDefs() {
     const C = PAL;
     if (isLis()) {
-      const L_ = D.aset.lisdes, big = [...L_].sort((a, b) => (b.kva || 0) - (a.kva || 0))[0] || {};
-      const yrs = L_.map((r) => r.p[3]).filter(Boolean).sort();
-      const tot = sum(L_, "kva");
+      const r = curLis(), yr = (r.p[3] || "").slice(0, 4);
+      const age = r.p[3] ? (Date.now() - new Date(r.p[3]).getTime()) / (365.25 * 864e5) : 0;
       return [
-        ["Lokasi lisdes", L_.length, 0, "desa", "sistem isolated berdiri sendiri", "pin", 1, LIS.warna],
-        ["Kapasitas terpasang", tot, 0, "kVA", `${L_.map((r) => nf(r.kva)).join(" + ")} kVA`, "bulb", 1, C[3]],
-        ["Rata-rata per desa", L_.length ? tot / L_.length : 0, 0, "kVA", "kapasitas trafo per lokasi", "trafo", 1, C[0]],
-        ["Kapasitas terbesar", big.kva || 0, 0, "kVA", big.n || "", "trafo", tot ? (big.kva || 0) / tot : 0, C[1]],
-        ["Terbaru beroperasi", +(yrs.at(-1) || "0").slice(0, 4), 0, "", yrs.length ? `sejak ${yrs[0].slice(0, 4)} (paling awal)` : "", "cal", 1, C[2]],
+        ["Kapasitas trafo", r.kva || 0, 0, "kVA", "satu trafo, sistem berdiri sendiri", "bulb", 1, LIS.warna],
+        ["Tegangan", +r.p[2] || 0, 2, "kV", "tegangan trafo", "plug", 1, C[0]],
+        ["Beroperasi sejak", +yr || 0, 0, "", bulan(r.p[3]), "cal", 1, C[2]],
+        ["Usia operasi", age, 1, "tahun", r.p[6] ? `unit layanan ${r.p[6]}` : "", "cal", Math.min(1, age / 10), C[1]],
       ];
     }
     const g = scoped("gardu"), t = scoped("trafo"), jtm = scoped("jtm"), jtr = scoped("jtr"), mv = scoped("mvcable"), lv = scoped("lvcable"), kit = scoped("kit");
@@ -350,14 +358,13 @@
       ["Kabel TM", sum(mv, "la"), 2, "kms", `${nf(mv.length)} ruas SKTM`, "cable", share(sum(mv, "la"), "mvcable", "la"), C[0]],
       ["Kabel TR", sum(lv, "la"), 2, "km", `${nf(lv.length)} ruas · ${nf(scoped("phbtr").length)} PHB-TR`, "plug", share(sum(lv, "la"), "lvcable", "la"), C[6]],
     ];
-    if (st.sys === "all") k.push(["Lisdes", D.aset.lisdes.length, 0, "lokasi", `${nf(sum(D.aset.lisdes, "kva"))} kVA · sistem isolated`, "bulb", 1, LIS.warna]);
     return k;
   }
   function renderKpis() {
     $("#kpis").innerHTML = kpiDefs().map(([l, v, d, u, s, ic, p, c], i) => `
       <div class="kpi" style="--c:${c};animation-delay:${i * 40}ms">
         <div class="top"><div class="lab">${l}</div><div class="ico">${ICONS[ic]}</div></div>
-        <div class="val"><span data-v="${v}" data-d="${d}" ${ic === "cal" ? 'data-raw="1"' : ""}>0</span><small>${u}</small></div>
+        <div class="val"><span data-v="${v}" data-d="${d}" ${ic === "cal" && !d ? 'data-raw="1"' : ""}>0</span><small>${u}</small></div>
         <div class="sub">${esc(s) || "&nbsp;"}</div>
         <div class="bar" title="${nf(p * 100, 0)}% dari total UP3"><i data-w="${Math.min(100, p * 100).toFixed(1)}"></i></div>
       </div>`).join("");
@@ -401,17 +408,6 @@
         <div class="share"><div class="track"><i data-w="${((m.jtm / totJ) * 100).toFixed(1)}"></i></div><span>${nf((m.jtm / totJ) * 100, 1)}% JTM UP3</span></div>
       </div>`;
     });
-    const L_ = D.aset.lisdes;
-    cards.push(`<div class="sys lis" data-s="${LIS.id}" role="link" tabindex="0" style="--c:${LIS.warna};animation-delay:${SYS.length * 70}ms">
-      <span class="go">→</span>
-      <div class="hd"><div class="ic">${SYS_ICON.lisdes}</div><div><h4>${esc(LIS.nama)}</h4><div class="wil">sistem isolated · berdiri sendiri</div></div></div>
-      <div class="kits">${L_.map((r) => `<span>💡 ${esc(r.n.replace(/^Lisdes /, ""))}</span>`).join("")}</div>
-      <div class="mini">
-        <div><b data-v="${L_.length}" data-d="0">0</b><span>lokasi</span></div>
-        <div><b data-v="${sum(L_, "kva")}" data-d="0">0</b><span>kVA</span></div>
-        <div><b data-v="${L_.length ? sum(L_, "kva") / L_.length : 0}" data-d="0">0</b><span>kVA rata²</span></div>
-        <div><b data-v="${new Set(L_.map((r) => r.p[5]).filter(Boolean)).size}" data-d="0">0</b><span>kabupaten</span></div>
-      </div></div>`);
     $("#sysCard").innerHTML = cards.join("");
     $$("#sysCard .sys").forEach((el) => {
       const go = () => (location.hash = "#/" + el.dataset.s);
@@ -421,23 +417,23 @@
     countUp($("#sysCard"));
   }
 
+  const bulan = (s) => { if (!s) return "-"; const [y, m] = s.split("-"); return `${["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"][+m - 1] || ""} ${y}`; };
+
   // ---------------------------------------------------------------- kartu lisdes
   function renderLisGrid() {
     const L_ = D.aset.lisdes, maxK = Math.max(1, ...L_.map((r) => r.kva || 0));
-    const bulan = (s) => { if (!s) return "-"; const [y, m] = s.split("-"); return `${["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"][+m - 1] || ""} ${y}`; };
     $("#lisGrid").innerHTML = L_.map((r, i) => `
-      <div class="lcard" data-i="${i}" style="animation-delay:${i * 70}ms" role="button" tabindex="0">
+      <div class="lcard" data-i="${i}" style="animation-delay:${i * 70}ms" role="link" tabindex="0">
         <div class="lhd"><div class="bulb"><span></span>💡</div><div><h4>${esc(r.n.replace(/^Lisdes /, ""))}</h4><div class="muted small">${esc(r.p[0] || "")} · ${esc(r.p[5] || "")}</div></div>
           <div class="kva"><b>${nf(r.kva)}</b><span>kVA</span></div></div>
         <div class="lrow"><span>Beroperasi</span><b>${bulan(r.p[3])}</b></div>
         <div class="lrow"><span>Tegangan</span><b>${esc(r.p[2] || "-")} kV</b></div>
         <div class="lrow"><span>Unit layanan</span><b>${esc(r.p[6] || "-")}</b></div>
-        <div class="dist"><div class="dl"><span>Kapasitas relatif</span><b>${nf(((r.kva || 0) / maxK) * 100, 0)}%</b></div>
-          <div class="track"><i style="--c:${LIS.warna}" data-w="${(((r.kva || 0) / maxK) * 100).toFixed(1)}"></i></div>
-          <div class="muted small">Sistem isolated · tidak terhubung jaringan JTM</div></div>
+        <div class="dist"><div class="track"><i style="--c:${LIS.warna}" data-w="${(((r.kva || 0) / maxK) * 100).toFixed(1)}"></i></div>
+          <div class="muted small">Sistem isolated tersendiri · buka halaman →</div></div>
       </div>`).join("");
     $$("#lisGrid .lcard").forEach((el) => {
-      const go = () => focusRecord("lisdes", L_[+el.dataset.i]);
+      const go = () => (location.hash = "#/" + L_[+el.dataset.i].s);
       el.addEventListener("click", go);
       el.addEventListener("keydown", (e) => e.key === "Enter" && go());
     });
@@ -671,12 +667,15 @@
     let eyebrow, sub, chips = [];
     if (page.id === "all") {
       eyebrow = "⚡ Ringkasan seluruh sistem";
-      sub = `${SYS.length} sistem isolated · ${D.penyulang.length} penyulang 20 kV · ${D.aset.lisdes.length} lokasi lisdes · ${nf(countSys("all"))} aset tercatat`;
-      chips = SYS.map((s) => `<a class="chip" href="#/${s.id}" style="--c:${s.warna}"><i></i>${esc(s.singkat)}</a>`).concat(`<a class="chip" href="#/${LIS.id}" style="--c:${LIS.warna}"><i></i>${esc(LIS.singkat)}</a>`);
-    } else if (page.id === LIS.id) {
-      eyebrow = "💡 Listrik desa";
-      sub = "Sistem isolated skala desa: setiap lokasi dilayani trafo yang berdiri sendiri, tidak terhubung ke jaringan JTM sistem mana pun.";
-      chips = D.aset.lisdes.map((r) => `<span class="chip" style="--c:${LIS.warna}"><i></i>${esc(r.n.replace(/^Lisdes /, ""))} · ${nf(r.kva)} kVA</span>`);
+      sub = `${SYS.length} sistem isolated · ${D.penyulang.length} penyulang 20 kV · ${D.aset.lisdes.length} lisdes berdiri sendiri · ${nf(countSys("all"))} aset tercatat`;
+      chips = SYS.map((s) => `<a class="chip" href="#/${s.id}" style="--c:${s.warna}"><i></i>${esc(s.singkat)}</a>`)
+        .concat(LIS_PAGES.map((s) => `<a class="chip" href="#/${s.id}" style="--c:${LIS.warna}"><i></i>${esc(LIS.singkat)} ${esc(s.singkat)}</a>`));
+    } else if (page.rec) {
+      const r = page.rec;
+      eyebrow = "💡 Listrik desa · sistem isolated tersendiri";
+      sub = `${r.p[0] || ""}${r.p[5] ? " · " + r.p[5] : ""}. Dilayani satu trafo yang berdiri sendiri, tidak terhubung ke jaringan JTM sistem mana pun.`;
+      chips = [`⚡ ${nf(r.kva)} kVA`, `🔌 ${r.p[2] || "-"} kV`, `🗓️ sejak ${bulan(r.p[3])}`, r.p[6] ? `🏢 ${r.p[6]}` : ""].filter(Boolean)
+        .map((c, i) => `<span class="chip ${i ? "ghost" : ""}" style="--c:${LIS.warna}">${i ? "" : "<i></i>"}${esc(c)}</span>`);
     } else {
       eyebrow = st.feeder ? `⚡ Fokus penyulang ${short(st.feeder)}` : "⚡ Sistem isolated";
       sub = `${page.wilayah || ""}${fs.length ? ` · ${fs.length} penyulang: ${fs.map((p) => short(p.nama)).join(" · ")}` : ""}`;
@@ -685,7 +684,7 @@
     $("#pageEyebrow").textContent = eyebrow;
     $("#pageSub").textContent = sub;
     $("#heroChips").innerHTML = chips.join("");
-    $("#pickWrap").hidden = page.id === LIS.id;
+    $("#pickWrap").hidden = !!page.rec;
   }
 
   function renderAll(fit = true) {
@@ -695,17 +694,16 @@
     // bagian yang tampil per halaman
     $$("[data-page]").forEach((el) => {
       const t = el.dataset.page;
-      el.hidden = t === "all" ? st.sys !== "all" : t === "lisdes" ? !isLis() : t === "grid" ? isLis() : false;
+      el.hidden = t === "all" ? st.sys !== "all" : t === "grid" ? isLis() : false;
     });
     const empty = countSys(st.sys) === 0;
     $("#empty").hidden = !empty; $("#content").hidden = empty;
     $("#fFeeder").disabled = empty;
     if (empty) { renderEmpty(page); return; }
-    $("#mapSub").textContent = st.sys === "all" ? "warna garis = sistem · klik aset untuk detail" : isLis() ? "lokasi lisdes · garis tipis = JTM sistem sebagai konteks" : "garis JTM berwarna per penyulang · klik aset untuk detail";
+    $("#mapSub").textContent = st.sys === "all" ? "warna garis = sistem · klik aset untuk detail" : isLis() ? "lokasi trafo lisdes · sistem berdiri sendiri, tidak terhubung jaringan lain" : "garis JTM berwarna per penyulang · klik aset untuk detail";
     renderKpis();
-    if (st.sys === "all") renderSysCards();
-    if (isLis()) renderLisGrid();
-    else { renderCharts(); renderFeederTable(); }
+    if (st.sys === "all") { renderSysCards(); renderLisGrid(); }
+    if (!isLis()) { renderCharts(); renderFeederTable(); }
     renderLayerPanel(); renderAsetTabs(); renderAsetTable(); renderQa();
     buildMap(fit);
   }

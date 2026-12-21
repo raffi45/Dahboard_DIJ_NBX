@@ -9,9 +9,9 @@ Butuh: openpyxl (pip install openpyxl). File .xls lama juga bisa dibaca bila xlr
 Hasil: dashboard/data/data.js  (window.DIJ = {...}): bisa dibuka langsung (file://) maupun di-hosting statis.
 
 Catatan sumber:
-- Jalur JTM disusun dari titik TIANG TM: tiang dikelompokkan per segmen (KODE_HANTARAN = DESCRIPTION JTM)
-  lalu diurutkan menurut SOURCESTARTMEASURE.
-- Jalur JTR diambil dari kolom VERTEX ("ujung awal;ujung akhir" = nama tiang TR / gardu).
+- Jalur JTM & JTR dibaca dari kolom VERTEX: daftar nama titik (tiang/gardu) dipisah ';' dari ujung awal
+  ke ujung akhir; tiap nama dicocokkan ke DESCRIPTION titik yang berkoordinat.
+- Bila VERTEX JTM kosong, jalur disusun dari tiang ber-KODE_HANTARAN segmen itu, urut SOURCESTARTMEASURE.
 - Kabel TM/TR dan STLTM tidak punya koordinat, jadi hanya tampil di tabel.
 - Pemetaan sistem & lisdes diatur di tools/config_sistem.json.
 """
@@ -293,6 +293,7 @@ def main():
         qa_add("Gardu tanpa data trafo", "Gardu Distribusi", g, "", gardu_info[g]["s"], gardu_info[g]["f"])
 
     # ---- garis: JTM disusun dari tiang, JTR dari VERTEX
+    geo_src = {"jtm": collections.Counter(), "jtr": collections.Counter()}
     by_seg = collections.defaultdict(list)
     for t in out["aset"]["tiang"]:
         if t["y"] is not None:
@@ -310,27 +311,37 @@ def main():
                     qa_add("Tidak terhubung ke gardu", d["label"], nm, f"LOCATION '{par}' tidak ditemukan", "lain", "")
             s = sistem_of(f)
             la = num(r.get("panjang_hantaran")) or 0.0
-            pts = []
-            if key == "jtm":
+            pts, src = [], ""
+            vtx = [v.strip() for v in clean(r.get("vertex")).split(";") if v.strip()]
+            if key in ("jtm", "jtr") and vtx:
+                # VERTEX = urutan nama titik (tiang/gardu) dari ujung awal ke ujung akhir segmen.
+                # Titik pertama JTM = tiang percabangan milik segmen induk, sehingga segmen tersambung.
+                hilang = [v for v in vtx if v not in node_xy]
+                for v in vtx:
+                    if v in node_xy:
+                        p = (round(node_xy[v][0], 6), round(node_xy[v][1], 6))
+                        if not pts or pts[-1] != p:
+                            pts.append(p)
+                src = "vertex"
+                if hilang:
+                    qa_add(f"{'JTM' if key == 'jtm' else 'JTR'}: titik VERTEX tidak ditemukan", d["label"], nm,
+                           f"{len(hilang)} titik tanpa koordinat: {', '.join(hilang[:5])}{' …' if len(hilang) > 5 else ''}", s, f)
+            if key == "jtm" and len(pts) < 2:
+                # cadangan bila VERTEX kosong: rangkai tiang ber-KODE_HANTARAN segmen ini, urut SOURCESTARTMEASURE
+                pts = []
                 ps = sorted(by_seg.get(nm, []), key=lambda t: (t["m"], natkey(t["n"])))
                 for t in ps:
                     p = (round(t["y"], 5), round(t["x"], 5))
                     if not pts or pts[-1] != p:
                         pts.append(p)
+                src = "kode_hantaran"
                 # ruas kabel tanah yang tercatat di sheet JTM memang tidak bertiang
                 if len(pts) < 2 and not nm.upper().startswith("MV CABLE"):
-                    qa_add("JTM tanpa rangkaian tiang", d["label"], nm, f"{len(ps)} tiang ber-KODE_HANTARAN segmen ini", s, f)
-            elif key == "jtr":
-                ujung = [v.strip() for v in clean(r.get("vertex")).split(";") if v.strip()]
-                hilang = [v for v in ujung if v not in node_xy]
-                for v in ujung:
-                    if v in node_xy:
-                        p = (round(node_xy[v][0], 6), round(node_xy[v][1], 6))
-                        if not pts or pts[-1] != p:
-                            pts.append(p)
-                if len(pts) < 2:
-                    qa_add("JTR tanpa koordinat ujung", d["label"], nm,
-                           f"tidak ditemukan: {', '.join(hilang) or 'VERTEX kosong'}", s, f)
+                    qa_add("JTM tanpa rangkaian tiang", d["label"], nm, f"VERTEX kosong · {len(ps)} tiang ber-KODE_HANTARAN segmen ini", s, f)
+            if key == "jtr" and len(pts) < 2:
+                qa_add("JTR tanpa koordinat ujung", d["label"], nm, "VERTEX kosong atau titik tidak ditemukan", s, f)
+            if key in ("jtm", "jtr"):
+                geo_src[key][src or "-"] += 1
             lg = sum(hav_km(pts[i], pts[i + 1]) for i in range(len(pts) - 1)) if len(pts) > 1 else 0.0
             if key == "jtm" and la > 0.1 and lg > 0.1 and abs(la - lg) / max(la, lg) > 0.35:
                 qa_add("Panjang atribut beda >35% dari rangkaian tiang", d["label"], nm,
@@ -342,7 +353,7 @@ def main():
         out["garis"][key] = recs
         out["jenis"][key] = {"label": d["label"], "geom": "line", "fields": [fd[1] for fd in d["fields"]]}
         drawn = sum(1 for r in recs if len(r["c"]) > 1)
-        print(f"  {d['label']:<34} {len(recs):>6}" + (f"  (tergambar di peta: {drawn})" if key in ("jtm", "jtr") else ""))
+        print(f"  {d['label']:<34} {len(recs):>6}" + (f"  (tergambar di peta: {drawn}; sumber geometri: {dict(geo_src[key])})" if key in ("jtm", "jtr") else ""))
 
     # ringkas: tiang belum bernomor aset, per penyulang (satu baris per penyulang)
     for key in TIANG_KEYS:
